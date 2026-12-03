@@ -18,6 +18,24 @@ npm run dev
 npm run build
 ```
 
+打包（NSIS 安装包 + 免安装单文件，输出到 `dist/`）：
+
+```bash
+npm run dist
+```
+
+只生成免安装目录（调试打包结果用）：
+
+```bash
+npm run dist:dir
+```
+
+> 首次打包会下载 Electron 与 NSIS 组件。国内网络先设置镜像再打包：
+> `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ npm run dist`
+>
+> 产物：`dist/Workspace-<版本>-setup.exe`（安装包）与 `dist/Workspace-<版本>-portable.exe`（免安装）。
+> 应用图标在 `build/icon.ico`，打包配置在 `package.json` 的 `build` 字段。
+
 ## 已实现（M0 骨架）
 
 - 无边框透明窗口，基础多标签
@@ -39,7 +57,7 @@ npm run build
 - **M1 体验完善**：标签拖拽排序、快捷键、隐身延迟可调、站点 UA 覆盖
 - **M2 本地阅读器（TXT 已完成）**：EPUB 支持待做
 - **M3 MC 独立小窗**：枚举外部窗口、置顶与缩放（koffi + user32）；透明度先实测
-- **M4 打包**：electron-builder（NSIS + 免安装）
+- **M4 打包（已完成）**：electron-builder 生成 NSIS 安装包与免安装单文件
 
 ## 说明
 
