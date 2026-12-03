@@ -1,0 +1,46 @@
+:root {
+  --reader-bg: #10141c;
+  --reader-text: #d7dce5;
+  --reader-content: #dfe4ec;
+  --reader-bar: rgba(22, 26, 34, 0.98);
+  --reader-muted: #8f98a8;
+  --reader-border: rgba(255, 255, 255, 0.12);
+  --reader-border-soft: rgba(255, 255, 255, 0.08);
+  --reader-field: rgba(255, 255, 255, 0.06);
+  --reader-scroll: rgba(255, 255, 255, 0.16);
+  --reader-error: #ff9a9a;
+  --reader-accent: #4d8dff;
+}
+
+[data-theme='light'] {
+  --reader-bg: #f7f8fa;
+  --reader-text: #1f2530;
+  --reader-content: #242b36;
+  --reader-bar: rgba(246, 247, 250, 0.98);
+  --reader-muted: #5c6678;
+  --reader-border: rgba(20, 28, 40, 0.14);
+  --reader-border-soft: rgba(20, 28, 40, 0.08);
+  --reader-field: rgba(20, 28, 40, 0.05);
+  --reader-scroll: rgba(20, 28, 40, 0.18);
+  --reader-error: #c0392b;
+  --reader-accent: #2f6fe4;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: var(--reader-bg);
+  color: var(--reader-text);
+}
+
+body {
+  overflow: hidden;
+  user-select: text;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}

@@ -1,0 +1,122 @@
+import { app } from 'electron'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AppConfig, ReaderProgress, Rect } from '../shared/types'
+import {
+  OPACITY_MAX,
+  OPACITY_MIN,
+  READER_FONT_MAX,
+  READER_FONT_MIN,
+  READER_LINE_MAX,
+  READER_LINE_MIN
+} from '../shared/constants'
+
+const DEFAULT_CONFIG: AppConfig = {
+  windowBounds: null,
+  opacity: 1,
+  alwaysOnTop: true,
+  stealthEnabled: false,
+  theme: 'dark',
+  tabs: [],
+  readerFontSize: 18,
+  readerLineHeight: 1.8,
+  readerProgress: {}
+}
+
+let config: AppConfig = { ...DEFAULT_CONFIG }
+let configPath = ''
+let saveTimer: NodeJS.Timeout | null = null
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function sanitizeBounds(value: unknown): Rect | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Record<string, unknown>
+  const numbers = ['x', 'y', 'width', 'height'].map((key) => Number(raw[key]))
+  if (numbers.some((n) => !Number.isFinite(n))) return null
+  const [x, y, width, height] = numbers
+  if (width < 100 || height < 100) return null
+  return { x, y, width, height }
+}
+
+function sanitizeProgress(value: unknown): Record<string, ReaderProgress> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: Record<string, ReaderProgress> = {}
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>).slice(0, 200)) {
+    if (!raw || typeof raw !== 'object') continue
+    const data = raw as { chapter?: unknown; ratio?: unknown }
+    const chapter = Number(data.chapter)
+    const ratio = Number(data.ratio)
+    if (!Number.isFinite(chapter) || chapter < 0) continue
+    out[key] = {
+      chapter: Math.floor(chapter),
+      ratio: Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0
+    }
+  }
+  return out
+}
+
+function sanitize(raw: unknown): AppConfig {
+  const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<AppConfig>
+  const opacity = Number(data.opacity)
+  const fontSize = Number(data.readerFontSize)
+  const lineHeight = Number(data.readerLineHeight)
+  return {
+    windowBounds: sanitizeBounds(data.windowBounds),
+    opacity: Number.isFinite(opacity) ? clamp(opacity, OPACITY_MIN, OPACITY_MAX) : 1,
+    alwaysOnTop: data.alwaysOnTop === true,
+    stealthEnabled: data.stealthEnabled === true,
+    theme: data.theme === 'light' ? 'light' : 'dark',
+    tabs: Array.isArray(data.tabs)
+      ? data.tabs
+          .filter((item): item is string => typeof item === 'string' && /^https?:\/\//i.test(item))
+          .slice(0, 20)
+      : [],
+    readerFontSize: Number.isFinite(fontSize)
+      ? clamp(fontSize, READER_FONT_MIN, READER_FONT_MAX)
+      : 18,
+    readerLineHeight: Number.isFinite(lineHeight)
+      ? clamp(lineHeight, READER_LINE_MIN, READER_LINE_MAX)
+      : 1.8,
+    readerProgress: sanitizeProgress(data.readerProgress)
+  }
+}
+
+export function initStore(): void {
+  configPath = join(app.getPath('userData'), 'config.json')
+  try {
+    if (existsSync(configPath)) {
+      config = sanitize(JSON.parse(readFileSync(configPath, 'utf-8')))
+    }
+  } catch (error) {
+    console.warn('[store] 读取配置失败，使用默认配置', error)
+    config = { ...DEFAULT_CONFIG }
+  }
+}
+
+export function getConfig(): AppConfig {
+  return config
+}
+
+export function updateConfig(patch: Partial<AppConfig>): void {
+  config = { ...config, ...patch }
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(flushConfig, 300)
+}
+
+export function flushConfig(): void {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  if (!configPath) return
+  try {
+    const temporary = configPath + '.tmp'
+    writeFileSync(temporary, JSON.stringify(config, null, 2), 'utf-8')
+    renameSync(temporary, configPath)
+  } catch (error) {
+    console.warn('[store] 保存配置失败', error)
+  }
+}

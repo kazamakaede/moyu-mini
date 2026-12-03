@@ -1,0 +1,314 @@
+import { BrowserWindow, WebContentsView } from 'electron'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { TabInfo, TabKind, Theme } from '../shared/types'
+import { CHROME_HEIGHT } from '../shared/constants'
+import { PAUSE_MEDIA_SCRIPT } from './media'
+import { FANQIE_FIT_SCRIPT, LOGIN_FIT_SCRIPT } from './pageScripts'
+import { fixFanqieUrl } from './fanqieService'
+
+const TRANSPARENT_PAGE_CSS = 'html, body { background: transparent !important; }'
+
+interface TabRecord {
+  id: number
+  view: WebContentsView
+  title: string
+  url: string
+  loading: boolean
+  kind: TabKind
+}
+
+export class TabManager {
+  private tabs: TabRecord[] = []
+  private activeId: number | null = null
+  private nextId = 1
+  private readonly readerData = new Map<number, { path: string; title: string; bytes: Buffer }>()
+
+  constructor(
+    private readonly win: BrowserWindow,
+    private readonly onChange: () => void,
+    private readonly getTheme: () => Theme
+  ) {
+    this.win.on('resize', () => this.layout())
+  }
+
+  init(urls: string[]): void {
+    const initial = urls.length > 0 ? urls : ['']
+    for (const url of initial) this.create(url, false)
+    this.activate(this.tabs[0]?.id ?? null)
+  }
+
+  create(url = '', makeActive = true): number {
+    const view = new WebContentsView({
+      webPreferences: { partition: 'persist:moyu', sandbox: true }
+    })
+    view.setBackgroundColor('#00000000')
+    const record: TabRecord = {
+      id: this.nextId++,
+      view,
+      title: '新标签页',
+      url: '',
+      loading: false,
+      kind: 'web'
+    }
+    const webContents = view.webContents
+    const handleNavigated = (target: string): void => {
+      const fixed = fixFanqieUrl(target)
+      if (fixed !== target) {
+        void webContents.loadURL(fixed).catch(() => undefined)
+        return
+      }
+      record.url = isStartPageUrl(target) ? '' : target
+      this.onChange()
+    }
+    webContents.on('page-title-updated', (_event, title) => {
+      record.title = title || '新标签页'
+      this.onChange()
+    })
+    webContents.on('did-start-loading', () => {
+      record.loading = true
+      this.onChange()
+    })
+    webContents.on('did-stop-loading', () => {
+      record.loading = false
+      this.onChange()
+    })
+    webContents.on('did-navigate', (_event, target) => handleNavigated(target))
+    webContents.on('did-navigate-in-page', (_event, target) => handleNavigated(target))
+    webContents.on('dom-ready', () => {
+      if (isStartPageUrl(webContents.getURL())) return
+      void webContents
+        .insertCSS(TRANSPARENT_PAGE_CSS, { cssOrigin: 'user' })
+        .catch(() => undefined)
+      void webContents.executeJavaScript(LOGIN_FIT_SCRIPT).catch(() => undefined)
+      void webContents.executeJavaScript(FANQIE_FIT_SCRIPT).catch(() => undefined)
+    })
+    this.tabs.push(record)
+    if (url) this.navigateUrl(record, url)
+    else
+      void webContents
+        .loadURL(`${startPageUrl()}?theme=${this.getTheme()}`)
+        .catch(() => undefined)
+    if (makeActive) this.activate(record.id)
+    this.onChange()
+    return record.id
+  }
+
+  close(id: number): void {
+    const index = this.tabs.findIndex((tab) => tab.id === id)
+    if (index === -1) return
+    const [record] = this.tabs.splice(index, 1)
+    this.readerData.delete(record.id)
+    if (this.win && !this.win.isDestroyed()) {
+      try {
+        this.win.contentView.removeChildView(record.view)
+      } catch {
+        /* 未挂载 */
+      }
+    }
+    try {
+      record.view.webContents.close()
+    } catch {
+      /* 可能已销毁 */
+    }
+    if (this.activeId === id) {
+      const next = this.tabs[Math.min(index, this.tabs.length - 1)]
+      if (next) this.activate(next.id)
+      else this.create('')
+    } else {
+      this.onChange()
+    }
+  }
+
+  activate(id: number | null): void {
+    this.activeId = id
+    this.attachActive()
+    this.onChange()
+  }
+
+  navigate(input: string): void {
+    const active = this.activeRecord()
+    if (!active) {
+      this.create(input)
+      return
+    }
+    this.navigateUrl(active, input)
+  }
+
+  goBack(): void {
+    const history = this.activeRecord()?.view.webContents.navigationHistory
+    if (history?.canGoBack()) history.goBack()
+  }
+
+  goForward(): void {
+    const history = this.activeRecord()?.view.webContents.navigationHistory
+    if (history?.canGoForward()) history.goForward()
+  }
+
+  reload(): void {
+    const webContents = this.activeRecord()?.view.webContents
+    if (webContents) webContents.reload()
+  }
+
+  canGoBack(): boolean {
+    return this.activeRecord()?.view.webContents.navigationHistory.canGoBack() ?? false
+  }
+
+  canGoForward(): boolean {
+    return this.activeRecord()?.view.webContents.navigationHistory.canGoForward() ?? false
+  }
+
+  pauseMedia(): void {
+    for (const tab of this.tabs) {
+      void tab.view.webContents.executeJavaScript(PAUSE_MEDIA_SCRIPT).catch(() => undefined)
+    }
+  }
+
+  list(): TabInfo[] {
+    return this.tabs.map((tab) => ({
+      id: tab.id,
+      title: tab.title,
+      url: tab.url,
+      loading: tab.loading,
+      kind: tab.kind
+    }))
+  }
+
+  openReader(path: string, title: string, bytes: Buffer): number {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, '../preload/reader.js'),
+        sandbox: false
+      }
+    })
+    view.setBackgroundColor('#00000000')
+    const record: TabRecord = {
+      id: this.nextId++,
+      view,
+      title,
+      url: path,
+      loading: false,
+      kind: 'reader'
+    }
+    this.readerData.set(record.id, { path, title, bytes })
+    const webContents = view.webContents
+    webContents.on('page-title-updated', (_event, nextTitle) => {
+      record.title = nextTitle || title
+      this.onChange()
+    })
+    webContents.on('did-start-loading', () => {
+      record.loading = true
+      this.onChange()
+    })
+    webContents.on('did-stop-loading', () => {
+      record.loading = false
+      this.onChange()
+    })
+    this.tabs.push(record)
+    void webContents
+      .loadURL(`${rendererPageUrl('reader')}?theme=${this.getTheme()}`)
+      .catch(() => undefined)
+    this.activate(record.id)
+    this.onChange()
+    return record.id
+  }
+
+  getReaderDataByWebContents(
+    webContentsId: number
+  ): { path: string; title: string; bytes: Buffer } | null {
+    const record = this.tabs.find(
+      (tab) => tab.kind === 'reader' && tab.view.webContents.id === webContentsId
+    )
+    if (!record) return null
+    return this.readerData.get(record.id) ?? null
+  }
+
+  getUrls(): string[] {
+    return this.tabs
+      .filter((tab) => tab.kind === 'web')
+      .map((tab) => tab.url)
+      .filter((url) => url.length > 0)
+  }
+
+  getActiveId(): number | null {
+    return this.activeId
+  }
+
+  applyTheme(theme: Theme): void {
+    if (!this.win || this.win.isDestroyed()) return
+    const script = `document.documentElement.dataset.theme = ${JSON.stringify(theme)};`
+    for (const tab of this.tabs) {
+      const applies = tab.kind === 'reader' || isStartPageUrl(tab.view.webContents.getURL())
+      if (applies) {
+        void tab.view.webContents.executeJavaScript(script).catch(() => undefined)
+      }
+    }
+  }
+
+  private activeRecord(): TabRecord | null {
+    return this.tabs.find((tab) => tab.id === this.activeId) ?? null
+  }
+
+  private attachActive(): void {
+    if (!this.win || this.win.isDestroyed()) return
+    const active = this.activeRecord()
+    for (const tab of this.tabs) {
+      if (tab !== active) {
+        try {
+          this.win.contentView.removeChildView(tab.view)
+        } catch {
+          /* 未挂载 */
+        }
+      }
+    }
+    if (!active) return
+    try {
+      this.win.contentView.removeChildView(active.view)
+    } catch {
+      /* 未挂载 */
+    }
+    this.win.contentView.addChildView(active.view)
+    this.layout()
+  }
+
+  private layout(): void {
+    const active = this.activeRecord()
+    if (!active || !this.win || this.win.isDestroyed()) return
+    const [width, height] = this.win.getContentSize()
+    active.view.setBounds({
+      x: 0,
+      y: CHROME_HEIGHT,
+      width,
+      height: Math.max(0, height - CHROME_HEIGHT)
+    })
+  }
+
+  private navigateUrl(record: TabRecord, input: string): void {
+    const url = this.normalizeUrl(input)
+    void record.view.webContents.loadURL(url).catch(() => undefined)
+  }
+
+  private normalizeUrl(input: string): string {
+    const value = input.trim()
+    if (!value) return 'about:blank'
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return value
+    if (/\s/.test(value)) {
+      return 'https://www.bing.com/search?q=' + encodeURIComponent(value)
+    }
+    return 'https://' + value
+  }
+}
+
+function rendererPageUrl(page: 'index' | 'reader' | 'start'): string {
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  if (devUrl) return `${devUrl}/${page}.html`
+  return pathToFileURL(join(__dirname, `../renderer/${page}.html`)).toString()
+}
+
+function startPageUrl(): string {
+  return rendererPageUrl('start')
+}
+
+function isStartPageUrl(url: string): boolean {
+  return url.split('?')[0] === startPageUrl()
+}

@@ -1,0 +1,105 @@
+import { app, screen } from 'electron'
+import type { AppState, Rect } from '../shared/types'
+import { IPC } from '../shared/ipc'
+import { flushConfig, getConfig, initStore, updateConfig } from './store'
+import { WindowController } from './windowController'
+import { TabManager } from './tabManager'
+import { StealthWatcher } from './stealthWatcher'
+import { registerIpc } from './ipcHandlers'
+import { createTray, destroyTray, isTrayCreated } from './tray'
+import { installFanqieUserAgent } from './fanqieService'
+
+let controller!: WindowController
+let tabs!: TabManager
+let watcher!: StealthWatcher
+
+function buildState(): AppState {
+  const config = getConfig()
+  return {
+    mode: controller.getMode(),
+    opacity: config.opacity,
+    alwaysOnTop: config.alwaysOnTop,
+    stealthEnabled: config.stealthEnabled,
+    theme: config.theme,
+    tabs: tabs.list(),
+    activeTabId: tabs.getActiveId(),
+    canGoBack: tabs.canGoBack(),
+    canGoForward: tabs.canGoForward()
+  }
+}
+
+function broadcast(): void {
+  const win = controller.getWindow()
+  if (!win || win.isDestroyed()) return
+  updateConfig({ tabs: tabs.getUrls() })
+  win.webContents.send(IPC.stateChanged, buildState())
+}
+
+const gotLock = app.requestSingleInstanceLock()
+
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (controller) controller.reveal()
+  })
+
+  void app.whenReady().then(() => {
+    initStore()
+    installFanqieUserAgent()
+    const config = getConfig()
+
+    controller = new WindowController({
+      onStateChange: () => broadcast(),
+      onBoundsChange: (bounds: Rect) => updateConfig({ windowBounds: bounds }),
+      getOpacity: () => getConfig().opacity,
+      getAlwaysOnTop: () => getConfig().alwaysOnTop
+    })
+    controller.create(config.windowBounds)
+
+    const win = controller.getWindow()
+    if (!win) return
+
+    tabs = new TabManager(win, () => broadcast(), () => getConfig().theme)
+    tabs.init(config.tabs.length > 0 ? config.tabs : [''])
+
+    watcher = new StealthWatcher({
+      controller,
+      isEnabled: () => getConfig().stealthEnabled,
+      onTrigger: () => {
+        tabs.pauseMedia()
+        controller.vanish()
+      }
+    })
+    watcher.start()
+
+    registerIpc({
+      controller,
+      tabs,
+      buildState,
+      onChange: () => broadcast()
+    })
+
+    createTray(() => controller.reveal())
+
+    if (!app.isPackaged) {
+      ;(globalThis as Record<string, unknown>).__moyuDebug = {
+        controller,
+        tabs,
+        watcher,
+        screen,
+        getConfig,
+        isTrayCreated
+      }
+    }
+
+    screen.on('display-metrics-changed', () => controller.refresh())
+    app.on('before-quit', () => {
+      watcher.stop()
+      destroyTray()
+      flushConfig()
+    })
+  })
+
+  app.on('window-all-closed', () => app.quit())
+}

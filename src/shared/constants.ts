@@ -1,0 +1,22 @@
+export const POLL_MS = 50
+export const HIDE_DELAY_MS = 100
+
+export const OPACITY_MIN = 0.05
+export const OPACITY_MAX = 1
+
+export const CHROME_HEIGHT = 76
+
+export const WINDOW_CORNER_RADIUS = 10
+
+export const MIN_WIDTH = 360
+export const MIN_HEIGHT = 240
+export const DEFAULT_WIDTH = 960
+export const DEFAULT_HEIGHT = 640
+
+export const READER_FONT_MIN = 12
+export const READER_FONT_MAX = 32
+export const READER_LINE_MIN = 1.2
+export const READER_LINE_MAX = 2.4
+export const READER_MAX_BYTES = 30 * 1024 * 1024
+
+export const FANQIE_SHELF_URL = 'https://fanqienovel.com/bookshelf?force_mobile=0'

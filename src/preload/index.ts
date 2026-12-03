@@ -1,0 +1,32 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { IpcRendererEvent } from 'electron'
+import { IPC } from '../shared/ipc'
+import type { AppState, RendererApi } from '../shared/types'
+
+const api: RendererApi = {
+  getState: () => ipcRenderer.invoke(IPC.getState) as Promise<AppState>,
+  onStateChanged: (callback) => {
+    const listener = (_event: IpcRendererEvent, state: AppState): void => callback(state)
+    ipcRenderer.on(IPC.stateChanged, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC.stateChanged, listener)
+    }
+  },
+  navigate: (url: string) => ipcRenderer.invoke(IPC.navigate, url),
+  back: () => ipcRenderer.invoke(IPC.back),
+  forward: () => ipcRenderer.invoke(IPC.forward),
+  reload: () => ipcRenderer.invoke(IPC.reload),
+  newTab: () => ipcRenderer.invoke(IPC.newTab),
+  closeTab: (id: number) => ipcRenderer.invoke(IPC.closeTab, id),
+  activateTab: (id: number) => ipcRenderer.invoke(IPC.activateTab, id),
+  setOpacity: (value: number) => ipcRenderer.invoke(IPC.setOpacity, value),
+  setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke(IPC.setAlwaysOnTop, value),
+  setStealthEnabled: (value: boolean) => ipcRenderer.invoke(IPC.setStealthEnabled, value),
+  setTheme: (value) => ipcRenderer.invoke(IPC.setTheme, value),
+  openLocalFile: (path?: string) => ipcRenderer.invoke(IPC.openLocalFile, path),
+  openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),
+  minimize: () => ipcRenderer.invoke(IPC.minimize),
+  closeWindow: () => ipcRenderer.invoke(IPC.close)
+}
+
+contextBridge.exposeInMainWorld('api', api)

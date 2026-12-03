@@ -1,0 +1,23 @@
+export const IPC = {
+  getState: 'app:get-state',
+  stateChanged: 'app:state-changed',
+  navigate: 'tab:navigate',
+  back: 'tab:back',
+  forward: 'tab:forward',
+  reload: 'tab:reload',
+  newTab: 'tab:new',
+  closeTab: 'tab:close',
+  activateTab: 'tab:activate',
+  setOpacity: 'win:set-opacity',
+  setAlwaysOnTop: 'win:set-always-on-top',
+  setStealthEnabled: 'stealth:set-enabled',
+  setTheme: 'app:set-theme',
+  openLocalFile: 'reader:open',
+  openFanqie: 'fanqie:open',
+  readerGetData: 'reader:get-data',
+  readerGetState: 'reader:get-state',
+  readerSaveProgress: 'reader:save-progress',
+  readerSetTypography: 'reader:set-typography',
+  minimize: 'win:minimize',
+  close: 'win:close'
+} as const
