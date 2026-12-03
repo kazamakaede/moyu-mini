@@ -45,3 +45,8 @@ npm run build
 
 - 仅支持 Windows 11。
 - 技术栈：Electron + electron-vite + Vue 3 + TypeScript。
+
+## License
+
+MIT
+
