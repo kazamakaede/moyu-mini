@@ -107,7 +107,7 @@ function onRestoreChange(event: Event): void {
   <div class="settings">
     <header class="head">
       <h1>设置</h1>
-      <span class="muted">Workspace</span>
+      <span class="muted">MOYU-MINI</span>
     </header>
 
     <section class="section">
