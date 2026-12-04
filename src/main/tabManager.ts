@@ -241,7 +241,8 @@ export class TabManager {
         sandbox: false
       }
     })
-    view.setBackgroundColor('#00000000')
+    // 设置页是不透明的应用内页面：view 先铺主题底色，避免页面首帧绘制前闪透明
+    view.setBackgroundColor(this.getTheme() === 'light' ? '#f7f8fa' : '#10141c')
     const record: TabRecord = {
       id: this.nextId++,
       view,
