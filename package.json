@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.kazama.workspace",
-    "productName": "Workspace",
+    "productName": "MOYU-MINI",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -51,11 +51,11 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Workspace",
-      "artifactName": "Workspace-${version}-setup.${ext}"
+      "shortcutName": "MOYU-MINI",
+      "artifactName": "MOYU-MINI-${version}-setup.${ext}"
     },
     "portable": {
-      "artifactName": "Workspace-${version}-portable.${ext}"
+      "artifactName": "MOYU-MINI-${version}-portable.${ext}"
     }
   },
   "devDependencies": {

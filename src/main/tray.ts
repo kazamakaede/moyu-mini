@@ -23,7 +23,7 @@ export function createTray(onShow: () => void): void {
   const image = trayImage()
   if (image.isEmpty()) return
   tray = new Tray(image)
-  tray.setToolTip('Workspace')
+  tray.setToolTip('MOYU-MINI')
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: '显示窗口', click: () => onShow() },
