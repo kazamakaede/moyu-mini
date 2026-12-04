@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { TabInfo, TabKind, Theme } from '../shared/types'
 import { CHROME_HEIGHT } from '../shared/constants'
 import { PAUSE_MEDIA_SCRIPT } from './media'
-import { FANQIE_FIT_SCRIPT, LOGIN_FIT_SCRIPT } from './pageScripts'
+import { FANQIE_FIT_SCRIPT, FANQIE_READER_FONT_SCRIPT, LOGIN_FIT_SCRIPT } from './pageScripts'
 import { fixFanqieUrl } from './fanqieService'
 
 const TRANSPARENT_PAGE_CSS = 'html, body { background: transparent !important; }'
@@ -23,6 +23,8 @@ export class TabManager {
   private activeId: number | null = null
   private nextId = 1
   private readonly readerData = new Map<number, { path: string; title: string; bytes: Buffer }>()
+  private layoutRetry: ReturnType<typeof setTimeout> | null = null
+  private layoutAttempts = 0
 
   constructor(
     private readonly win: BrowserWindow,
@@ -30,6 +32,8 @@ export class TabManager {
     private readonly getTheme: () => Theme
   ) {
     this.win.on('resize', () => this.layout())
+    this.win.on('show', () => this.layout())
+    this.win.on('restore', () => this.layout())
   }
 
   init(urls: string[]): void {
@@ -86,6 +90,7 @@ export class TabManager {
         .catch(() => undefined)
       void webContents.executeJavaScript(LOGIN_FIT_SCRIPT).catch(() => undefined)
       void webContents.executeJavaScript(FANQIE_FIT_SCRIPT).catch(() => undefined)
+      void webContents.executeJavaScript(FANQIE_READER_FONT_SCRIPT).catch(() => undefined)
     })
     this.tabs.push(record)
     if (url) this.navigateUrl(record, url)
@@ -279,12 +284,26 @@ export class TabManager {
     const active = this.activeRecord()
     if (!active || !this.win || this.win.isDestroyed()) return
     const [width, height] = this.win.getContentSize()
+    if (width <= 0 || height <= CHROME_HEIGHT) {
+      this.scheduleLayoutRetry()
+      return
+    }
+    this.layoutAttempts = 0
     active.view.setBounds({
       x: 0,
       y: CHROME_HEIGHT,
       width,
       height: Math.max(0, height - CHROME_HEIGHT)
     })
+  }
+
+  private scheduleLayoutRetry(): void {
+    if (this.layoutRetry || this.layoutAttempts >= 40) return
+    this.layoutAttempts += 1
+    this.layoutRetry = setTimeout(() => {
+      this.layoutRetry = null
+      this.layout()
+    }, 100)
   }
 
   private navigateUrl(record: TabRecord, input: string): void {

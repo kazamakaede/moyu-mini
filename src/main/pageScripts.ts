@@ -87,3 +87,126 @@ export const FANQIE_FIT_SCRIPT = `
   start()
 })()
 `
+
+export const FANQIE_READER_FONT_SCRIPT = `
+(() => {
+  if (window.__moyuReaderFont) return
+  if (!/(^|\\.)fanqienovel\\.com$/.test(location.hostname)) return
+  if (!location.pathname.includes('/reader/')) return
+  window.__moyuReaderFont = true
+
+  const MAX_INDEX = 5
+  const fontClasses = (el) => [...el.classList].filter((name) => /^font_size_\\d+$/.test(name))
+
+  const currentIndex = () => {
+    const layout = document.querySelector('.reader-layout')
+    if (layout) {
+      const cls = fontClasses(layout)[0]
+      if (cls) return Math.min(MAX_INDEX, Math.max(0, Number(cls.split('_')[2]) - 1))
+    }
+    try {
+      const stored = Number(localStorage.getItem('muye_reader_font'))
+      if (Number.isFinite(stored)) return Math.min(MAX_INDEX, Math.max(0, stored))
+    } catch (error) {
+      /* ignore */
+    }
+    return 3
+  }
+
+  const updateSiteSlider = (index) => {
+    const range = document.querySelector('.font-setting-range')
+    if (!range) return
+    const line = range.querySelector('.range-line')
+    const process = range.querySelector('.range-line-process')
+    const thumb = range.querySelector('.range-thumb')
+    const progress = index / MAX_INDEX
+    if (process) process.style.width = progress * 100 + '%'
+    if (thumb && line) {
+      const width = line.getBoundingClientRect().width
+      thumb.style.transform = 'translate(' + (progress * width - thumb.offsetWidth / 2) + 'px, -50%)'
+    }
+    const scales = [...range.querySelectorAll('.range-scale')]
+    scales.forEach((scale, i) => scale.classList.toggle('active', i === index))
+  }
+
+  const applyIndex = (index) => {
+    const layout = document.querySelector('.reader-layout')
+    if (!layout) return
+    layout.classList.remove(...fontClasses(layout))
+    layout.classList.add('font_size_' + (index + 1))
+    try {
+      localStorage.setItem('muye_reader_font', String(index))
+    } catch (error) {
+      /* ignore */
+    }
+    updateSiteSlider(index)
+  }
+
+  const applyFromX = (range, clientX) => {
+    const line = range.querySelector('.range-line')
+    if (!line) return
+    const rect = line.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const progress = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+    applyIndex(Math.round(progress * MAX_INDEX))
+  }
+
+  let dragging = null
+  const onMove = (event) => {
+    if (!dragging) return
+    event.preventDefault()
+    applyFromX(dragging, event.clientX)
+  }
+  const onUp = () => {
+    dragging = null
+    window.removeEventListener('mousemove', onMove, true)
+    window.removeEventListener('mouseup', onUp, true)
+  }
+
+  document.addEventListener(
+    'mousedown',
+    (event) => {
+      if (event.button !== 0) return
+      const target = event.target instanceof Element ? event.target.closest('.font-setting-range') : null
+      if (!target) return
+      event.preventDefault()
+      event.stopPropagation()
+      dragging = target
+      applyFromX(target, event.clientX)
+      window.addEventListener('mousemove', onMove, true)
+      window.addEventListener('mouseup', onUp, true)
+    },
+    true
+  )
+
+  const makeButton = (text, delta) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = text
+    button.title = delta < 0 ? '减小字号' : '增大字号'
+    button.style.cssText =
+      'width:28px;height:28px;border-radius:8px;border:none;background:rgba(28,32,40,0.5);color:#fff;font-size:13px;line-height:1;cursor:pointer;padding:0;'
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      applyIndex(Math.min(MAX_INDEX, Math.max(0, currentIndex() + delta)))
+    })
+    return button
+  }
+
+  const ensureControls = () => {
+    if (document.querySelector('.moyu-reader-font')) return
+    if (!document.body) return
+    const wrap = document.createElement('div')
+    wrap.className = 'moyu-reader-font'
+    wrap.style.cssText =
+      'position:fixed;right:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;z-index:2147483000;'
+    wrap.appendChild(makeButton('A−', -1))
+    wrap.appendChild(makeButton('A+', 1))
+    document.body.appendChild(wrap)
+  }
+
+  ensureControls()
+  if (!document.querySelector('.moyu-reader-font')) setTimeout(ensureControls, 500)
+})()
+`

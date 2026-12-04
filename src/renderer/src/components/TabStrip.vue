@@ -26,18 +26,20 @@ function closeWindow(): void {
 
 <template>
   <div class="tabstrip">
-    <button
-      v-for="tab in tabs"
-      :key="tab.id"
-      class="tab"
-      :class="{ active: tab.id === activeId }"
-      :title="tab.url || tab.title"
-      @click="activate(tab.id)"
-    >
-      <span v-if="tab.loading" class="dot"></span>
-      <span class="title">{{ tab.title }}</span>
-      <span class="close" @click.stop="closeTab(tab.id)">×</span>
-    </button>
+    <div class="tabs">
+      <button
+        v-for="tab in tabs"
+        :key="tab.id"
+        class="tab"
+        :class="{ active: tab.id === activeId }"
+        :title="tab.url || tab.title"
+        @click="activate(tab.id)"
+      >
+        <span v-if="tab.loading" class="dot"></span>
+        <span class="title">{{ tab.title }}</span>
+        <span class="close" @click.stop="closeTab(tab.id)">×</span>
+      </button>
+    </div>
     <button class="tab-new" title="新标签页" @click="newTab">＋</button>
     <div class="spacer"></div>
     <button class="icon" title="最小化" aria-label="最小化" @click="minimize">
