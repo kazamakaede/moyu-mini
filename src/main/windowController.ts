@@ -5,10 +5,10 @@ import {
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
   MIN_HEIGHT,
-  MIN_WIDTH,
-  WINDOW_CORNER_RADIUS
+  MIN_WIDTH
 } from '../shared/constants'
 import { applySurface } from './surface'
+import { applyRoundedCorners } from './roundedCorners'
 
 export interface WindowControllerDeps {
   onStateChange: () => void
@@ -23,7 +23,6 @@ export class WindowController {
   private expandedBounds: Rect | null = null
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
-  private shapeTimer: ReturnType<typeof setTimeout> | null = null
   private quitting = false
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
@@ -63,17 +62,13 @@ export class WindowController {
     this.expandedBounds = { ...bounds }
 
     win.setHasShadow(false)
+    applyRoundedCorners(win)
     this.refresh()
-    this.applyWindowShape()
 
     win.on('resize', () => {
       this.trackBounds()
-      this.applyWindowShape()
     })
-    win.on('move', () => {
-      this.trackBounds()
-      this.scheduleShapeRefresh()
-    })
+    win.on('move', () => this.trackBounds())
     win.on('restore', () => this.refresh())
     win.on('blur', () => this.endDrag())
     // 点 × / Alt+F4 只隐藏到托盘；真正退出由 before-quit 的 allowQuit() 放行
@@ -122,8 +117,6 @@ export class WindowController {
       opacity: this.deps.getOpacity(),
       alwaysOnTop: this.deps.getAlwaysOnTop()
     })
-    // 显示器 DPI 变化后窗口区域会失配（跨屏后内容被裁），跟着重设
-    this.applyWindowShape()
   }
 
   isCursorInsideWindow(cursor: { x: number; y: number }): boolean {
@@ -273,27 +266,6 @@ export class WindowController {
     this.deps.onBoundsChange(this.expandedBounds)
   }
 
-  /** 跨显示器移动后 DPI 可能变化，停下再重设一次窗口形状；拖动中每帧重设会闪 */
-  private scheduleShapeRefresh(): void {
-    if (this.shapeTimer) clearTimeout(this.shapeTimer)
-    this.shapeTimer = setTimeout(() => {
-      this.shapeTimer = null
-      this.applyWindowShape()
-    }, 120)
-  }
-
-  /** 用窗口区域把四角裁成圆角；网页视图是原生视图，只能靠窗口区域裁剪 */
-  private applyWindowShape(): void {
-    const win = this.win
-    if (!win || win.isDestroyed()) return
-    try {
-      const bounds = win.getBounds()
-      win.setShape(roundedRectRects(bounds.width, bounds.height, WINDOW_CORNER_RADIUS))
-    } catch (error) {
-      console.warn('[windowController] 设置窗口圆角失败', error)
-    }
-  }
-
   private defaultBounds(): Rect {
     const area = screen.getPrimaryDisplay().workArea
     const width = Math.min(DEFAULT_WIDTH, area.width)
@@ -319,27 +291,4 @@ export class WindowController {
     })
     return visible ? bounds : null
   }
-}
-
-/** 用逐行矩形拼出圆角矩形，供 setShape 使用 */
-function roundedRectRects(
-  width: number,
-  height: number,
-  radius: number
-): { x: number; y: number; width: number; height: number }[] {
-  const r = Math.max(0, Math.min(radius, Math.floor(Math.min(width, height) / 2)))
-  if (r === 0) return [{ x: 0, y: 0, width, height }]
-  const rects: { x: number; y: number; width: number; height: number }[] = []
-  for (let y = 0; y < r; y++) {
-    const dy = r - y - 0.5
-    const inset = Math.max(0, Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy))))
-    rects.push({ x: inset, y, width: Math.max(0, width - inset * 2), height: 1 })
-  }
-  rects.push({ x: 0, y: r, width, height: Math.max(0, height - r * 2) })
-  for (let y = height - r; y < height; y++) {
-    const dy = y - (height - r) + 0.5
-    const inset = Math.max(0, Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy))))
-    rects.push({ x: inset, y, width: Math.max(0, width - inset * 2), height: 1 })
-  }
-  return rects
 }
