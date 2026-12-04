@@ -23,6 +23,7 @@ export class WindowController {
   private expandedBounds: Rect | null = null
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
+  private shapeTimer: ReturnType<typeof setTimeout> | null = null
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
     cursorX: number
@@ -68,7 +69,10 @@ export class WindowController {
       this.trackBounds()
       this.applyWindowShape()
     })
-    win.on('move', () => this.trackBounds())
+    win.on('move', () => {
+      this.trackBounds()
+      this.scheduleShapeRefresh()
+    })
     win.on('restore', () => this.refresh())
     win.on('blur', () => this.endDrag())
     win.on('closed', () => {
@@ -111,6 +115,8 @@ export class WindowController {
       opacity: this.deps.getOpacity(),
       alwaysOnTop: this.deps.getAlwaysOnTop()
     })
+    // 显示器 DPI 变化后窗口区域会失配（跨屏后内容被裁），跟着重设
+    this.applyWindowShape()
   }
 
   isCursorInsideWindow(cursor: { x: number; y: number }): boolean {
@@ -245,6 +251,15 @@ export class WindowController {
     if (this.mode !== 'expanded') return
     this.expandedBounds = this.win.getBounds()
     this.deps.onBoundsChange(this.expandedBounds)
+  }
+
+  /** 跨显示器移动后 DPI 可能变化，停下再重设一次窗口形状；拖动中每帧重设会闪 */
+  private scheduleShapeRefresh(): void {
+    if (this.shapeTimer) clearTimeout(this.shapeTimer)
+    this.shapeTimer = setTimeout(() => {
+      this.shapeTimer = null
+      this.applyWindowShape()
+    }, 120)
   }
 
   /** 用窗口区域把四角裁成圆角；网页视图是原生视图，只能靠窗口区域裁剪 */
