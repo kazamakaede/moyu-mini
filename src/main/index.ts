@@ -103,6 +103,7 @@ if (!gotLock) {
 
     screen.on('display-metrics-changed', () => controller.refresh())
     app.on('before-quit', () => {
+      controller.allowQuit()
       watcher.stop()
       destroyTray()
       flushConfig()

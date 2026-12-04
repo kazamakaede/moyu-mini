@@ -26,6 +26,7 @@ export class TabManager {
   private nextId = 1
   private readonly readerData = new Map<number, { path: string; title: string; bytes: Buffer }>()
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
+  private moveLayoutTimer: ReturnType<typeof setTimeout> | null = null
   private layoutAttempts = 0
 
   constructor(
@@ -36,6 +37,7 @@ export class TabManager {
     this.win.on('resize', () => this.layout())
     this.win.on('show', () => this.layout())
     this.win.on('restore', () => this.layout())
+    this.win.on('move', () => this.scheduleMoveLayout())
   }
 
   init(urls: string[]): void {
@@ -352,6 +354,15 @@ export class TabManager {
       width,
       height: Math.max(0, height - CHROME_HEIGHT)
     })
+  }
+
+  /** 跨显示器移动后 DPI 可能变化，停下再把活动视图按新窗口重设一次 */
+  private scheduleMoveLayout(): void {
+    if (this.moveLayoutTimer) clearTimeout(this.moveLayoutTimer)
+    this.moveLayoutTimer = setTimeout(() => {
+      this.moveLayoutTimer = null
+      this.layout()
+    }, 120)
   }
 
   private scheduleLayoutRetry(): void {

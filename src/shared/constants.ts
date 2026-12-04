@@ -6,8 +6,6 @@ export const OPACITY_MAX = 1
 
 export const CHROME_HEIGHT = 76
 
-export const WINDOW_CORNER_RADIUS = 10
-
 export const MIN_WIDTH = 360
 export const MIN_HEIGHT = 240
 export const DEFAULT_WIDTH = 960

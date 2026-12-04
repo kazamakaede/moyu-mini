@@ -46,6 +46,10 @@ export class StealthWatcher {
       const controller = this.deps.controller
       const cursor = screen.getCursorScreenPoint()
 
+      if (!controller.isVisible()) {
+        this.outsideSince = null
+        return
+      }
       if (controller.getMode() === 'vanished') {
         controller.checkVanishHover(cursor)
         return

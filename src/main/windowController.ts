@@ -5,10 +5,10 @@ import {
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
   MIN_HEIGHT,
-  MIN_WIDTH,
-  WINDOW_CORNER_RADIUS
+  MIN_WIDTH
 } from '../shared/constants'
 import { applySurface } from './surface'
+import { applyRoundedCorners } from './roundedCorners'
 
 export interface WindowControllerDeps {
   onStateChange: () => void
@@ -23,6 +23,7 @@ export class WindowController {
   private expandedBounds: Rect | null = null
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
+  private quitting = false
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
     cursorX: number
@@ -61,16 +62,21 @@ export class WindowController {
     this.expandedBounds = { ...bounds }
 
     win.setHasShadow(false)
+    applyRoundedCorners(win)
     this.refresh()
-    this.applyWindowShape()
 
     win.on('resize', () => {
       this.trackBounds()
-      this.applyWindowShape()
     })
     win.on('move', () => this.trackBounds())
     win.on('restore', () => this.refresh())
     win.on('blur', () => this.endDrag())
+    // 点 × / Alt+F4 只隐藏到托盘；真正退出由 before-quit 的 allowQuit() 放行
+    win.on('close', (event) => {
+      if (this.quitting) return
+      event.preventDefault()
+      this.hideToTray()
+    })
     win.on('closed', () => {
       this.endDrag()
       this.win = null
@@ -235,9 +241,22 @@ export class WindowController {
     }
   }
 
-  close(): void {
+  /** 界面 × / Alt+F4：隐藏到托盘，进程继续驻留，托盘菜单可再唤回 */
+  hideToTray(): void {
+    const win = this.win
+    if (!win || win.isDestroyed()) return
     this.trackBounds()
-    this.win?.close()
+    this.endDrag()
+    win.hide()
+  }
+
+  /** 真正退出前调用，放行窗口关闭 */
+  allowQuit(): void {
+    this.quitting = true
+  }
+
+  isVisible(): boolean {
+    return !!this.win && !this.win.isDestroyed() && this.win.isVisible()
   }
 
   private trackBounds(): void {
@@ -245,18 +264,6 @@ export class WindowController {
     if (this.mode !== 'expanded') return
     this.expandedBounds = this.win.getBounds()
     this.deps.onBoundsChange(this.expandedBounds)
-  }
-
-  /** 用窗口区域把四角裁成圆角；网页视图是原生视图，只能靠窗口区域裁剪 */
-  private applyWindowShape(): void {
-    const win = this.win
-    if (!win || win.isDestroyed()) return
-    try {
-      const bounds = win.getBounds()
-      win.setShape(roundedRectRects(bounds.width, bounds.height, WINDOW_CORNER_RADIUS))
-    } catch (error) {
-      console.warn('[windowController] 设置窗口圆角失败', error)
-    }
   }
 
   private defaultBounds(): Rect {
@@ -284,27 +291,4 @@ export class WindowController {
     })
     return visible ? bounds : null
   }
-}
-
-/** 用逐行矩形拼出圆角矩形，供 setShape 使用 */
-function roundedRectRects(
-  width: number,
-  height: number,
-  radius: number
-): { x: number; y: number; width: number; height: number }[] {
-  const r = Math.max(0, Math.min(radius, Math.floor(Math.min(width, height) / 2)))
-  if (r === 0) return [{ x: 0, y: 0, width, height }]
-  const rects: { x: number; y: number; width: number; height: number }[] = []
-  for (let y = 0; y < r; y++) {
-    const dy = r - y - 0.5
-    const inset = Math.max(0, Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy))))
-    rects.push({ x: inset, y, width: Math.max(0, width - inset * 2), height: 1 })
-  }
-  rects.push({ x: 0, y: r, width, height: Math.max(0, height - r * 2) })
-  for (let y = height - r; y < height; y++) {
-    const dy = y - (height - r) + 0.5
-    const inset = Math.max(0, Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy))))
-    rects.push({ x: inset, y, width: Math.max(0, width - inset * 2), height: 1 })
-  }
-  return rects
 }
