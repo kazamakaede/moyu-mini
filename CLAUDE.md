@@ -59,8 +59,11 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - `main`：稳定线，只接收发布合并，带 tag。
 - `dev`：集成分支，两人共同的集成点；始终保持可运行，没做完的功能不进 `dev`。
 - 子分支：按模块从 `dev` 切，如 `dev-tabs`、`dev-reader`、`dev-fanqie`、`dev-stealth`、`dev-packaging`（或 `feat/xxx`、`fix/xxx`）；短命，完成后 PR 回 `dev`，合并后删除。
+- 不做按人划分的长期子分支，一律按模块/功能切短分支。
+- **PR 的 base 必须选 `dev`**，功能/修复分支不要合到 `main`；`main` 只接收阶段性的 `dev → main` 发布合并。
 - 合并前先把 `dev` 合进自己的子分支解决冲突（尤其是 `tabManager.ts`、`styles.css` 这类共用文件）。
 - 发布：`dev → main` 合并、打 tag（如 `v0.1.1`）、从 `main` 打包；紧急修复从 `main` 切 `fix/xxx`，修完同时合回 `main` 和 `dev`。
+- 打包/升版本只在用户明确提出时进行；开发期代码可以提交并推送到远程功能分支。
 
 ## 里程碑
 
