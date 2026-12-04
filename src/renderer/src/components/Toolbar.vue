@@ -7,7 +7,6 @@ const props = defineProps<{ state: AppState }>()
 const api = window.api
 const address = ref('')
 const focused = ref(false)
-const settingsOpen = ref(false)
 
 const activeTab = computed(
   () => props.state.tabs.find((tab) => tab.id === props.state.activeTabId) ?? null
@@ -22,8 +21,6 @@ watch(
   { immediate: true }
 )
 
-const opacityPercent = computed(() => Math.round(props.state.opacity * 100))
-
 function submit(): void {
   void api.navigate(address.value)
   ;(document.activeElement as HTMLElement | null)?.blur()
@@ -35,25 +32,12 @@ function onBlur(): void {
   address.value = url && url !== 'about:blank' ? url : ''
 }
 
-function onOpacityInput(event: Event): void {
-  const value = Number((event.target as HTMLInputElement).value)
-  void api.setOpacity(value / 100)
-}
-
 function toggleStealth(): void {
   void api.setStealthEnabled(!props.state.stealthEnabled)
 }
 
 function toggleAlwaysOnTop(): void {
   void api.setAlwaysOnTop(!props.state.alwaysOnTop)
-}
-
-function setTheme(theme: 'dark' | 'light'): void {
-  void api.setTheme(theme)
-}
-
-function toggleSettings(): void {
-  settingsOpen.value = !settingsOpen.value
 }
 
 function openLocalFile(): void {
@@ -79,7 +63,7 @@ function openFanqie(): void {
       class="address"
       placeholder="输入网址或搜索内容，回车打开"
       spellcheck="false"
-      :disabled="activeTab?.kind === 'reader'"
+      :disabled="activeTab?.kind !== 'web'"
       @focus="focused = true"
       @blur="onBlur"
       @keydown.enter="submit"
@@ -116,10 +100,9 @@ function openFanqie(): void {
     </button>
     <button
       class="icon"
-      :class="{ on: settingsOpen }"
       title="设置"
       aria-label="设置"
-      @click="toggleSettings"
+      @click="api.openSettings()"
     >
       <svg
         viewBox="0 0 24 24"
@@ -194,34 +177,5 @@ function openFanqie(): void {
         <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
       </svg>
     </button>
-    <div v-if="settingsOpen" class="settings-panel">
-      <div class="settings-head">
-        <span>设置</span>
-        <div class="theme-switch">
-          <button :class="{ on: state.theme === 'light' }" @click="setTheme('light')">浅色</button>
-          <button :class="{ on: state.theme === 'dark' }" @click="setTheme('dark')">深色</button>
-        </div>
-        <button
-          class="icon"
-          title="关闭设置"
-          aria-label="关闭设置"
-          @click="settingsOpen = false"
-        >
-          ×
-        </button>
-      </div>
-      <label class="settings-row">
-        <span>透明度</span>
-        <input
-          type="range"
-          min="5"
-          max="100"
-          step="5"
-          :value="opacityPercent"
-          @input="onOpacityInput"
-        />
-        <span class="value">{{ opacityPercent }}%</span>
-      </label>
-    </div>
   </div>
 </template>

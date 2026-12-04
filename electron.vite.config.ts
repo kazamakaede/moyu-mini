@@ -36,7 +36,8 @@ export default defineConfig({
         input: {
           index: resolve('src/renderer/index.html'),
           reader: resolve('src/renderer/reader.html'),
-          start: resolve('src/renderer/start.html')
+          start: resolve('src/renderer/start.html'),
+          settings: resolve('src/renderer/settings.html')
         }
       }
     }
