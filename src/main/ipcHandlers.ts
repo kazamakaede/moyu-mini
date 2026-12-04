@@ -81,6 +81,12 @@ export function registerIpc(deps: IpcDeps): void {
     onChange()
   })
 
+  ipcMain.handle(IPC.setWindowBorder, (_event, value: unknown) => {
+    updateConfig({ windowBorderEnabled: value === true })
+    controller.applyCornerStyle()
+    onChange()
+  })
+
   ipcMain.handle(IPC.setTheme, (_event, value: unknown) => {
     const theme = value === 'light' ? 'light' : 'dark'
     updateConfig({ theme })

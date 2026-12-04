@@ -50,6 +50,7 @@ export interface AppState {
   opacity: number
   alwaysOnTop: boolean
   stealthEnabled: boolean
+  windowBorderEnabled: boolean
   theme: Theme
   searchEngine: SearchEngine
   customSearchName: string
@@ -67,6 +68,7 @@ export interface AppConfig {
   opacity: number
   alwaysOnTop: boolean
   stealthEnabled: boolean
+  windowBorderEnabled: boolean
   theme: Theme
   searchEngine: SearchEngine
   customSearchName: string
@@ -99,6 +101,7 @@ export interface RendererApi {
   setSearchEngine(engine: SearchEngine, name: string, url: string): Promise<void>
   setStartPage(url: string): Promise<void>
   setRestoreTabsOnLaunch(value: boolean): Promise<void>
+  setWindowBorder(value: boolean): Promise<void>
   startWindowDrag(): void
   endWindowDrag(): void
   minimize(): Promise<void>
