@@ -24,7 +24,14 @@ export class WindowController {
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
   private dragTimer: ReturnType<typeof setInterval> | null = null
-  private dragOrigin: { cursorX: number; cursorY: number; winX: number; winY: number } | null = null
+  private dragOrigin: {
+    cursorX: number
+    cursorY: number
+    winX: number
+    winY: number
+    winWidth: number
+    winHeight: number
+  } | null = null
 
   constructor(private readonly deps: WindowControllerDeps) {}
 
@@ -182,7 +189,14 @@ export class WindowController {
     if (!win || win.isDestroyed() || this.mode !== 'expanded' || this.dragTimer) return
     const cursor = screen.getCursorScreenPoint()
     const bounds = win.getBounds()
-    this.dragOrigin = { cursorX: cursor.x, cursorY: cursor.y, winX: bounds.x, winY: bounds.y }
+    this.dragOrigin = {
+      cursorX: cursor.x,
+      cursorY: cursor.y,
+      winX: bounds.x,
+      winY: bounds.y,
+      winWidth: bounds.width,
+      winHeight: bounds.height
+    }
     this.dragTimer = setInterval(() => {
       const origin = this.dragOrigin
       const current = this.win
@@ -191,19 +205,34 @@ export class WindowController {
         return
       }
       const point = screen.getCursorScreenPoint()
-      current.setPosition(
-        origin.winX + (point.x - origin.cursorX),
-        origin.winY + (point.y - origin.cursorY)
-      )
+      // 只用 setPosition 移动时，Windows 在非整数 DPI 下会逐帧放大窗口；每帧显式锁定尺寸
+      current.setBounds({
+        x: origin.winX + (point.x - origin.cursorX),
+        y: origin.winY + (point.y - origin.cursorY),
+        width: origin.winWidth,
+        height: origin.winHeight
+      })
     }, 16)
   }
 
   endDrag(): void {
+    const win = this.win
+    const origin = this.dragOrigin
     if (this.dragTimer) {
       clearInterval(this.dragTimer)
       this.dragTimer = null
     }
     this.dragOrigin = null
+    if (!win || win.isDestroyed() || !origin) return
+    const bounds = win.getBounds()
+    if (bounds.width !== origin.winWidth || bounds.height !== origin.winHeight) {
+      win.setBounds({
+        x: bounds.x,
+        y: bounds.y,
+        width: origin.winWidth,
+        height: origin.winHeight
+      })
+    }
   }
 
   close(): void {
