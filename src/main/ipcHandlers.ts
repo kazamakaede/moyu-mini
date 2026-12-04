@@ -158,6 +158,6 @@ export function registerIpc(deps: IpcDeps): void {
   })
   ipcMain.handle(IPC.close, () => {
     flushConfig()
-    controller.close()
+    controller.hideToTray()
   })
 }

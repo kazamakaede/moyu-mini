@@ -24,6 +24,7 @@ export class WindowController {
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
   private shapeTimer: ReturnType<typeof setTimeout> | null = null
+  private quitting = false
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
     cursorX: number
@@ -75,6 +76,12 @@ export class WindowController {
     })
     win.on('restore', () => this.refresh())
     win.on('blur', () => this.endDrag())
+    // 点 × / Alt+F4 只隐藏到托盘；真正退出由 before-quit 的 allowQuit() 放行
+    win.on('close', (event) => {
+      if (this.quitting) return
+      event.preventDefault()
+      this.hideToTray()
+    })
     win.on('closed', () => {
       this.endDrag()
       this.win = null
@@ -241,9 +248,22 @@ export class WindowController {
     }
   }
 
-  close(): void {
+  /** 界面 × / Alt+F4：隐藏到托盘，进程继续驻留，托盘菜单可再唤回 */
+  hideToTray(): void {
+    const win = this.win
+    if (!win || win.isDestroyed()) return
     this.trackBounds()
-    this.win?.close()
+    this.endDrag()
+    win.hide()
+  }
+
+  /** 真正退出前调用，放行窗口关闭 */
+  allowQuit(): void {
+    this.quitting = true
+  }
+
+  isVisible(): boolean {
+    return !!this.win && !this.win.isDestroyed() && this.win.isVisible()
   }
 
   private trackBounds(): void {
