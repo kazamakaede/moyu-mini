@@ -52,6 +52,10 @@ export class TabManager {
       kind: 'web'
     }
     const webContents = view.webContents
+    webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) this.create(url)
+      return { action: 'deny' }
+    })
     const handleNavigated = (target: string): void => {
       const fixed = fixFanqieUrl(target)
       if (fixed !== target) {
