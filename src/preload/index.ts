@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState, RendererApi } from '../shared/types'
+import type { AppState, RendererApi, SearchEngine } from '../shared/types'
 
 const api: RendererApi = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<AppState>,
@@ -25,6 +25,11 @@ const api: RendererApi = {
   setTheme: (value) => ipcRenderer.invoke(IPC.setTheme, value),
   openLocalFile: (path?: string) => ipcRenderer.invoke(IPC.openLocalFile, path),
   openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),
+  openSettings: () => ipcRenderer.invoke(IPC.openSettings),
+  setSearchEngine: (engine: SearchEngine, name: string, url: string) =>
+    ipcRenderer.invoke(IPC.setSearchEngine, engine, name, url),
+  setStartPage: (url: string) => ipcRenderer.invoke(IPC.setStartPage, url),
+  setRestoreTabsOnLaunch: (value: boolean) => ipcRenderer.invoke(IPC.setRestoreTabs, value),
   startWindowDrag: () => ipcRenderer.send(IPC.startWindowDrag),
   endWindowDrag: () => ipcRenderer.send(IPC.endWindowDrag),
   minimize: () => ipcRenderer.invoke(IPC.minimize),

@@ -4,7 +4,15 @@ import type { AppState } from '../shared/types'
 import type { WindowController } from './windowController'
 import type { TabManager } from './tabManager'
 import { clampOpacity } from './surface'
-import { flushConfig, getConfig, updateConfig } from './store'
+import {
+  flushConfig,
+  getConfig,
+  sanitizeCustomSearchName,
+  sanitizeCustomSearchUrl,
+  sanitizeSearchEngine,
+  sanitizeStartPageUrl,
+  updateConfig
+} from './store'
 import { pickTxtFile, readTxtFile } from './readerService'
 import {
   FANQIE_SHELF_URL,
@@ -106,6 +114,34 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle(IPC.openFanqie, () => {
     tabs.create(FANQIE_SHELF_URL)
+  })
+
+  ipcMain.handle(IPC.openSettings, () => {
+    tabs.openSettings()
+  })
+
+  ipcMain.handle(
+    IPC.setSearchEngine,
+    (_event, engine: unknown, name: unknown, url: unknown) => {
+      updateConfig({
+        searchEngine: sanitizeSearchEngine(engine),
+        customSearchName: sanitizeCustomSearchName(name),
+        customSearchUrl: sanitizeCustomSearchUrl(url)
+      })
+      onChange()
+    }
+  )
+
+  ipcMain.handle(IPC.setStartPage, (_event, url: unknown) => {
+    updateConfig({ startPageUrl: sanitizeStartPageUrl(url) })
+    onChange()
+  })
+
+  ipcMain.handle(IPC.setRestoreTabs, (_event, value: unknown) => {
+    const restore = value !== false
+    updateConfig({ restoreTabsOnLaunch: restore })
+    if (restore) updateConfig({ tabs: tabs.getUrls() })
+    onChange()
   })
 
   ipcMain.handle(IPC.readerGetData, (event) => {
