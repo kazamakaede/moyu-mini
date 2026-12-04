@@ -30,7 +30,7 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - **窗口拖动**：不用 `-webkit-app-region`，TabStrip 用 mousedown 后调 `startWindowDrag`，主进程 16ms 轮询光标 + `setBounds` 移动；**每帧显式锁定 width/height**——只 `setPosition` 在非整数 DPI 下会把窗口逐帧放大。
 - **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条）。
 - **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。
-- **起始页**：空 URL 的标签加载 `start.html`，透明背景，主题经 query 传给页面；网页标签 `dom-ready` 时注入透明背景 CSS。
+- **起始页与网页背景**：空 URL 的标签加载 `start.html`（深色空白页），主题经 query 传给页面；网页标签按正常浏览器显示自带背景，视图用主题色打底，避免加载首帧透出桌面。
 
 ## 番茄小说 / B 站适配（pageScripts + fanqieService）
 

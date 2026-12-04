@@ -9,8 +9,6 @@ import { fixFanqieUrl } from './fanqieService'
 import { getConfig } from './store'
 import { buildSearchUrl, classifyAddress } from '../shared/search'
 
-const TRANSPARENT_PAGE_CSS = 'html, body { background: transparent !important; }'
-
 interface TabRecord {
   id: number
   view: WebContentsView
@@ -50,7 +48,8 @@ export class TabManager {
     const view = new WebContentsView({
       webPreferences: { partition: 'persist:moyu', sandbox: true }
     })
-    view.setBackgroundColor('#00000000')
+    // 网页按正常浏览器显示自带背景；视图先铺主题底色，避免加载首帧透出桌面
+    view.setBackgroundColor(this.getTheme() === 'light' ? '#ffffff' : '#1c1c1e')
     const record: TabRecord = {
       id: this.nextId++,
       view,
@@ -89,9 +88,6 @@ export class TabManager {
     webContents.on('did-navigate-in-page', (_event, target) => handleNavigated(target))
     webContents.on('dom-ready', () => {
       if (isStartPageUrl(webContents.getURL())) return
-      void webContents
-        .insertCSS(TRANSPARENT_PAGE_CSS, { cssOrigin: 'user' })
-        .catch(() => undefined)
       void webContents.executeJavaScript(LOGIN_FIT_SCRIPT).catch(() => undefined)
       void webContents.executeJavaScript(FANQIE_FIT_SCRIPT).catch(() => undefined)
       void webContents.executeJavaScript(FANQIE_READER_FONT_SCRIPT).catch(() => undefined)
@@ -197,7 +193,7 @@ export class TabManager {
         sandbox: false
       }
     })
-    view.setBackgroundColor('#00000000')
+    view.setBackgroundColor(this.getTheme() === 'light' ? '#ffffff' : '#1c1c1e')
     const record: TabRecord = {
       id: this.nextId++,
       view,
