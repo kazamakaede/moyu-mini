@@ -33,7 +33,7 @@ npm run dist:dir
 > 首次打包会下载 Electron 与 NSIS 组件。国内网络先设置镜像再打包：
 > `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ npm run dist`
 >
-> 产物：`dist/Workspace-<版本>-setup.exe`（安装包）与 `dist/Workspace-<版本>-portable.exe`（免安装）。
+> 产物：`dist/MOYU-MINI-<版本>-setup.exe`（安装包）与 `dist/MOYU-MINI-<版本>-portable.exe`（免安装）。
 > 应用图标在 `build/icon.ico`，打包配置在 `package.json` 的 `build` 字段。
 
 ## 已实现（M0 骨架）

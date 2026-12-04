@@ -4,7 +4,7 @@ document.title = '新标签页'
 
 <template>
   <div class="start">
-    <div class="mark">Workspace</div>
+    <div class="mark">MOYU-MINI</div>
     <div class="hint">Type a URL to begin</div>
   </div>
 </template>

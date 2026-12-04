@@ -51,7 +51,7 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 
 - 新增 IPC：`shared/ipc.ts` 加频道 → `preload/*.ts` 暴露方法 → `shared/types.ts` 补接口 → `main/ipcHandlers.ts` 注册 handler，四处同步。
 - 主进程不直接操作 DOM/窗口外观以外的东西；渲染层不直接读写文件，全走 IPC。
-- 打包配置在 `package.json` 的 `build` 字段，图标 `build/icon.ico`，产物名 `Workspace-<版本>-{setup,portable}.exe`。
+- 打包配置在 `package.json` 的 `build` 字段，图标 `build/icon.ico`，产物名 `MOYU-MINI-<版本>-{setup,portable}.exe`。
 - 开发态可用 `__moyuDebug`（`globalThis`，仅非打包）在 DevTools 里访问 controller/tabs/watcher。
 
 ## 分支与发布
