@@ -1,7 +1,8 @@
 import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AppConfig, ReaderProgress, Rect } from '../shared/types'
+import type { AppConfig, ReaderProgress, Rect, SearchEngine } from '../shared/types'
+import { isValidSearchTemplate, isValidStartPageUrl } from '../shared/search'
 import {
   OPACITY_MAX,
   OPACITY_MIN,
@@ -17,6 +18,11 @@ const DEFAULT_CONFIG: AppConfig = {
   alwaysOnTop: true,
   stealthEnabled: false,
   theme: 'dark',
+  searchEngine: 'bing',
+  customSearchName: '',
+  customSearchUrl: '',
+  startPageUrl: '',
+  restoreTabsOnLaunch: true,
   tabs: [],
   readerFontSize: 18,
   readerLineHeight: 1.8,
@@ -58,6 +64,26 @@ function sanitizeProgress(value: unknown): Record<string, ReaderProgress> {
   return out
 }
 
+export function sanitizeSearchEngine(value: unknown): SearchEngine {
+  return value === 'google' || value === 'custom' ? value : 'bing'
+}
+
+export function sanitizeCustomSearchName(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, 40) : ''
+}
+
+export function sanitizeCustomSearchUrl(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const text = value.trim().slice(0, 2048)
+  return isValidSearchTemplate(text) ? text : ''
+}
+
+export function sanitizeStartPageUrl(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const text = value.trim().slice(0, 2048)
+  return text && isValidStartPageUrl(text) ? text : ''
+}
+
 function sanitize(raw: unknown): AppConfig {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<AppConfig>
   const opacity = Number(data.opacity)
@@ -69,6 +95,11 @@ function sanitize(raw: unknown): AppConfig {
     alwaysOnTop: data.alwaysOnTop === true,
     stealthEnabled: data.stealthEnabled === true,
     theme: data.theme === 'light' ? 'light' : 'dark',
+    searchEngine: sanitizeSearchEngine(data.searchEngine),
+    customSearchName: sanitizeCustomSearchName(data.customSearchName),
+    customSearchUrl: sanitizeCustomSearchUrl(data.customSearchUrl),
+    startPageUrl: sanitizeStartPageUrl(data.startPageUrl),
+    restoreTabsOnLaunch: data.restoreTabsOnLaunch !== false,
     tabs: Array.isArray(data.tabs)
       ? data.tabs
           .filter((item): item is string => typeof item === 'string' && /^https?:\/\//i.test(item))

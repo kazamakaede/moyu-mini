@@ -1,8 +1,10 @@
 export type WindowMode = 'expanded' | 'vanished'
 
-export type TabKind = 'web' | 'reader'
+export type TabKind = 'web' | 'reader' | 'settings'
 
 export type Theme = 'dark' | 'light'
+
+export type SearchEngine = 'bing' | 'google' | 'custom'
 
 export interface Rect {
   x: number
@@ -49,6 +51,11 @@ export interface AppState {
   alwaysOnTop: boolean
   stealthEnabled: boolean
   theme: Theme
+  searchEngine: SearchEngine
+  customSearchName: string
+  customSearchUrl: string
+  startPageUrl: string
+  restoreTabsOnLaunch: boolean
   tabs: TabInfo[]
   activeTabId: number | null
   canGoBack: boolean
@@ -61,6 +68,11 @@ export interface AppConfig {
   alwaysOnTop: boolean
   stealthEnabled: boolean
   theme: Theme
+  searchEngine: SearchEngine
+  customSearchName: string
+  customSearchUrl: string
+  startPageUrl: string
+  restoreTabsOnLaunch: boolean
   tabs: string[]
   readerFontSize: number
   readerLineHeight: number
@@ -83,6 +95,10 @@ export interface RendererApi {
   setTheme(value: Theme): Promise<void>
   openLocalFile(path?: string): Promise<boolean>
   openFanqie(): Promise<void>
+  openSettings(): Promise<void>
+  setSearchEngine(engine: SearchEngine, name: string, url: string): Promise<void>
+  setStartPage(url: string): Promise<void>
+  setRestoreTabsOnLaunch(value: boolean): Promise<void>
   startWindowDrag(): void
   endWindowDrag(): void
   minimize(): Promise<void>

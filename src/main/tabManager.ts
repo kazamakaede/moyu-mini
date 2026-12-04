@@ -6,6 +6,8 @@ import { CHROME_HEIGHT } from '../shared/constants'
 import { PAUSE_MEDIA_SCRIPT } from './media'
 import { FANQIE_FIT_SCRIPT, FANQIE_READER_FONT_SCRIPT, LOGIN_FIT_SCRIPT } from './pageScripts'
 import { fixFanqieUrl } from './fanqieService'
+import { getConfig } from './store'
+import { buildSearchUrl, classifyAddress } from '../shared/search'
 
 const TRANSPARENT_PAGE_CSS = 'html, body { background: transparent !important; }'
 
@@ -94,10 +96,12 @@ export class TabManager {
     })
     this.tabs.push(record)
     if (url) this.navigateUrl(record, url)
-    else
+    else {
+      const start = getConfig().startPageUrl
       void webContents
-        .loadURL(`${startPageUrl()}?theme=${this.getTheme()}`)
+        .loadURL(start || `${startPageUrl()}?theme=${this.getTheme()}`)
         .catch(() => undefined)
+    }
     if (makeActive) this.activate(record.id)
     this.onChange()
     return record.id
@@ -141,6 +145,7 @@ export class TabManager {
       this.create(input)
       return
     }
+    if (active.kind !== 'web') return
     this.navigateUrl(active, input)
   }
 
@@ -222,6 +227,49 @@ export class TabManager {
     return record.id
   }
 
+  openSettings(): number {
+    const existing = this.tabs.find((tab) => tab.kind === 'settings')
+    if (existing) {
+      this.activate(existing.id)
+      return existing.id
+    }
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        sandbox: false
+      }
+    })
+    view.setBackgroundColor('#00000000')
+    const record: TabRecord = {
+      id: this.nextId++,
+      view,
+      title: '设置',
+      url: '',
+      loading: false,
+      kind: 'settings'
+    }
+    const webContents = view.webContents
+    webContents.on('page-title-updated', (_event, title) => {
+      record.title = title || '设置'
+      this.onChange()
+    })
+    webContents.on('did-start-loading', () => {
+      record.loading = true
+      this.onChange()
+    })
+    webContents.on('did-stop-loading', () => {
+      record.loading = false
+      this.onChange()
+    })
+    this.tabs.push(record)
+    void webContents
+      .loadURL(`${rendererPageUrl('settings')}?theme=${this.getTheme()}`)
+      .catch(() => undefined)
+    this.activate(record.id)
+    this.onChange()
+    return record.id
+  }
+
   getReaderDataByWebContents(
     webContentsId: number
   ): { path: string; title: string; bytes: Buffer } | null {
@@ -239,6 +287,12 @@ export class TabManager {
       .filter((url) => url.length > 0)
   }
 
+  sendToSettings(channel: string, payload: unknown): void {
+    for (const tab of this.tabs) {
+      if (tab.kind === 'settings') tab.view.webContents.send(channel, payload)
+    }
+  }
+
   getActiveId(): number | null {
     return this.activeId
   }
@@ -247,7 +301,10 @@ export class TabManager {
     if (!this.win || this.win.isDestroyed()) return
     const script = `document.documentElement.dataset.theme = ${JSON.stringify(theme)};`
     for (const tab of this.tabs) {
-      const applies = tab.kind === 'reader' || isStartPageUrl(tab.view.webContents.getURL())
+      const applies =
+        tab.kind === 'reader' ||
+        tab.kind === 'settings' ||
+        isStartPageUrl(tab.view.webContents.getURL())
       if (applies) {
         void tab.view.webContents.executeJavaScript(script).catch(() => undefined)
       }
@@ -312,17 +369,15 @@ export class TabManager {
   }
 
   private normalizeUrl(input: string): string {
-    const value = input.trim()
-    if (!value) return 'about:blank'
-    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return value
-    if (/\s/.test(value)) {
-      return 'https://www.bing.com/search?q=' + encodeURIComponent(value)
-    }
-    return 'https://' + value
+    const target = classifyAddress(input)
+    if (target.kind === 'blank') return 'about:blank'
+    if (target.kind === 'url') return target.url
+    const config = getConfig()
+    return buildSearchUrl(target.query, config.searchEngine, config.customSearchUrl)
   }
 }
 
-function rendererPageUrl(page: 'index' | 'reader' | 'start'): string {
+function rendererPageUrl(page: 'index' | 'reader' | 'start' | 'settings'): string {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) return `${devUrl}/${page}.html`
   return pathToFileURL(join(__dirname, `../renderer/${page}.html`)).toString()

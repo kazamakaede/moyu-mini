@@ -1,0 +1,212 @@
+:root {
+  --settings-bg: #10141c;
+  --settings-text: #d7dce5;
+  --settings-muted: #8f98a8;
+  --settings-border: rgba(255, 255, 255, 0.12);
+  --settings-soft: rgba(255, 255, 255, 0.06);
+  --settings-field: rgba(255, 255, 255, 0.06);
+  --settings-accent: #4d8dff;
+  --settings-error: #ff9a9a;
+  --settings-scroll: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme='light'] {
+  --settings-bg: #f7f8fa;
+  --settings-text: #1f2530;
+  --settings-muted: #5c6678;
+  --settings-border: rgba(20, 28, 40, 0.14);
+  --settings-soft: rgba(20, 28, 40, 0.05);
+  --settings-field: rgba(20, 28, 40, 0.05);
+  --settings-accent: #2f6fe4;
+  --settings-error: #c0392b;
+  --settings-scroll: rgba(20, 28, 40, 0.18);
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: var(--settings-bg);
+  color: var(--settings-text);
+}
+
+body {
+  overflow: hidden;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.settings {
+  height: 100%;
+  overflow-y: auto;
+  padding: 22px 22px 56px;
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+.settings::-webkit-scrollbar {
+  width: 8px;
+}
+
+.settings::-webkit-scrollbar-thumb {
+  background: var(--settings-scroll);
+  border-radius: 4px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--settings-muted);
+  font-size: 12px;
+}
+
+.section {
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--settings-border);
+}
+
+.section h2 {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--settings-muted);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  margin-bottom: 6px;
+}
+
+.row.actions {
+  margin-top: 8px;
+}
+
+.label {
+  flex: 0 0 72px;
+  color: var(--settings-muted);
+  font-size: 12px;
+}
+
+.input,
+.select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--settings-border);
+  background: var(--settings-field);
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.input:focus,
+.select:focus {
+  border-color: var(--settings-accent);
+}
+
+.range {
+  flex: 1;
+  accent-color: var(--settings-accent);
+}
+
+.value {
+  flex: 0 0 40px;
+  text-align: right;
+  color: var(--settings-muted);
+  font-size: 12px;
+}
+
+.segmented {
+  display: flex;
+  gap: 4px;
+}
+
+.segmented button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--settings-border);
+  background: transparent;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.segmented button.active {
+  background: var(--settings-soft);
+  color: var(--settings-text);
+  border-color: transparent;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--settings-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.check.block {
+  display: flex;
+  margin: 4px 0 8px;
+}
+
+.check input {
+  accent-color: var(--settings-accent);
+}
+
+.btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--settings-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: var(--settings-border);
+  color: var(--settings-text);
+}
+
+.hint {
+  margin: 2px 0 6px 82px;
+  color: var(--settings-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.error {
+  margin: 2px 0 6px 82px;
+  color: var(--settings-error);
+  font-size: 11px;
+}

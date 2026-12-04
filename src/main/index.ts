@@ -21,6 +21,11 @@ function buildState(): AppState {
     alwaysOnTop: config.alwaysOnTop,
     stealthEnabled: config.stealthEnabled,
     theme: config.theme,
+    searchEngine: config.searchEngine,
+    customSearchName: config.customSearchName,
+    customSearchUrl: config.customSearchUrl,
+    startPageUrl: config.startPageUrl,
+    restoreTabsOnLaunch: config.restoreTabsOnLaunch,
     tabs: tabs.list(),
     activeTabId: tabs.getActiveId(),
     canGoBack: tabs.canGoBack(),
@@ -31,8 +36,10 @@ function buildState(): AppState {
 function broadcast(): void {
   const win = controller.getWindow()
   if (!win || win.isDestroyed()) return
-  updateConfig({ tabs: tabs.getUrls() })
-  win.webContents.send(IPC.stateChanged, buildState())
+  if (getConfig().restoreTabsOnLaunch) updateConfig({ tabs: tabs.getUrls() })
+  const state = buildState()
+  win.webContents.send(IPC.stateChanged, state)
+  tabs.sendToSettings(IPC.stateChanged, state)
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -61,7 +68,8 @@ if (!gotLock) {
     if (!win) return
 
     tabs = new TabManager(win, () => broadcast(), () => getConfig().theme)
-    tabs.init(config.tabs.length > 0 ? config.tabs : [''])
+    const restore = config.restoreTabsOnLaunch && config.tabs.length > 0
+    tabs.init(restore ? config.tabs : [''])
 
     watcher = new StealthWatcher({
       controller,
