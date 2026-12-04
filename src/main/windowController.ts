@@ -15,6 +15,7 @@ export interface WindowControllerDeps {
   onBoundsChange: (bounds: Rect) => void
   getOpacity: () => number
   getAlwaysOnTop: () => boolean
+  getWindowBorder: () => boolean
 }
 
 export class WindowController {
@@ -62,7 +63,7 @@ export class WindowController {
     this.expandedBounds = { ...bounds }
 
     win.setHasShadow(false)
-    applyRoundedCorners(win)
+    applyRoundedCorners(win, this.deps.getWindowBorder())
     this.refresh()
 
     win.on('resize', () => {
@@ -117,6 +118,11 @@ export class WindowController {
       opacity: this.deps.getOpacity(),
       alwaysOnTop: this.deps.getAlwaysOnTop()
     })
+  }
+
+  applyCornerStyle(): void {
+    if (!this.win || this.win.isDestroyed()) return
+    applyRoundedCorners(this.win, this.deps.getWindowBorder())
   }
 
   isCursorInsideWindow(cursor: { x: number; y: number }): boolean {

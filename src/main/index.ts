@@ -20,6 +20,7 @@ function buildState(): AppState {
     opacity: config.opacity,
     alwaysOnTop: config.alwaysOnTop,
     stealthEnabled: config.stealthEnabled,
+    windowBorderEnabled: config.windowBorderEnabled,
     theme: config.theme,
     searchEngine: config.searchEngine,
     customSearchName: config.customSearchName,
@@ -60,7 +61,8 @@ if (!gotLock) {
       onStateChange: () => broadcast(),
       onBoundsChange: (bounds: Rect) => updateConfig({ windowBounds: bounds }),
       getOpacity: () => getConfig().opacity,
-      getAlwaysOnTop: () => getConfig().alwaysOnTop
+      getAlwaysOnTop: () => getConfig().alwaysOnTop,
+      getWindowBorder: () => getConfig().windowBorderEnabled
     })
     controller.create(config.windowBounds)
 

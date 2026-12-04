@@ -54,6 +54,11 @@ function toggleStealth(event: Event): void {
   void api.setStealthEnabled(checked)
 }
 
+function toggleWindowBorder(event: Event): void {
+  const checked = (event.target as HTMLInputElement).checked
+  void api.setWindowBorder(checked)
+}
+
 async function applySearch(): Promise<void> {
   const template = customUrl.value.trim()
   if (engine.value === 'custom' && !isValidSearchTemplate(template)) {
@@ -156,6 +161,18 @@ function onRestoreChange(event: Event): void {
           隐身
         </label>
       </div>
+      <div class="row">
+        <span class="label">窗口边框</span>
+        <label class="check">
+          <input
+            type="checkbox"
+            :checked="state?.windowBorderEnabled ?? false"
+            @change="toggleWindowBorder"
+          />
+          显示窗口灰边
+        </label>
+      </div>
+      <p class="hint">关闭后保留 Windows 原生圆角，但去掉系统绘制的灰边。</p>
     </section>
 
     <section class="section">

@@ -88,6 +88,70 @@ export const FANQIE_FIT_SCRIPT = `
 })()
 `
 
+export const LIMESTART_FIT_SCRIPT = `
+(() => {
+  if (window.__moyuLimestartFit) return
+  if (!/(^|\\.)limestart\\.cn$/.test(location.hostname)) return
+  window.__moyuLimestartFit = true
+
+  const COMPACT_MAX = 240
+  const HIDE = '__moyu_ls_hide'
+  const CLOCK = '__moyu_ls_clock'
+  const SEARCH = '__moyu_ls_search'
+  const COMPACT = '__moyu_ls_compact'
+
+  const style = document.createElement('style')
+  style.textContent =
+    'html.' + COMPACT + ' #root > footer{display:none!important;}' +
+    'html.' + COMPACT + ' .' + HIDE + '{display:none!important;}' +
+    'html.' + COMPACT + ' .' + CLOCK + ',html.' + COMPACT + ' .' + SEARCH +
+    '{visibility:visible!important;opacity:1!important;}'
+  document.documentElement.appendChild(style)
+
+  let timer = 0
+  const apply = () => {
+    const root = document.getElementById('root')
+    if (!root) return
+    const search = root.querySelector('form')
+    const clock = [...root.children].find(
+      (el) => el.tagName === 'DIV' && /^\\d{1,2}:\\d{2}$/.test((el.innerText || '').trim())
+    )
+    if (search) search.classList.add(SEARCH)
+    if (clock) clock.classList.add(CLOCK)
+    for (const el of [...root.children]) {
+      if (el === search || el === clock) continue
+      if (el.tagName === 'DIV' && el.querySelector('a[href],button,[role="button"]')) {
+        el.classList.add(HIDE)
+      }
+    }
+    document.documentElement.classList.toggle(COMPACT, innerHeight < COMPACT_MAX)
+  }
+
+  const schedule = () => {
+    if (timer) return
+    timer = window.setTimeout(() => {
+      timer = 0
+      apply()
+    }, 150)
+  }
+
+  const start = () => {
+    if (!document.body) {
+      setTimeout(start, 200)
+      return
+    }
+    apply()
+    window.addEventListener('resize', schedule)
+    const observer = new MutationObserver(schedule)
+    observer.observe(document.body, { childList: true })
+    const root = document.getElementById('root')
+    if (root) observer.observe(root, { childList: true })
+  }
+
+  start()
+})()
+`
+
 export const FANQIE_READER_FONT_SCRIPT = `
 (() => {
   if (window.__moyuReaderFont) return
