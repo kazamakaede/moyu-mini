@@ -70,7 +70,12 @@ export class WindowController {
       this.trackBounds()
     })
     win.on('move', () => this.trackBounds())
-    win.on('restore', () => this.refresh())
+    win.on('restore', () => {
+      this.refresh()
+      this.applyCornerStyle()
+    })
+    win.on('show', () => this.applyCornerStyle())
+    win.on('focus', () => this.applyCornerStyle())
     win.on('blur', () => this.endDrag())
     // 点 × / Alt+F4 只隐藏到托盘；真正退出由 before-quit 的 allowQuit() 放行
     win.on('close', (event) => {
