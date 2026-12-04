@@ -23,6 +23,8 @@ export class WindowController {
   private expandedBounds: Rect | null = null
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
+  private dragTimer: ReturnType<typeof setInterval> | null = null
+  private dragOrigin: { cursorX: number; cursorY: number; winX: number; winY: number } | null = null
 
   constructor(private readonly deps: WindowControllerDeps) {}
 
@@ -61,7 +63,9 @@ export class WindowController {
     })
     win.on('move', () => this.trackBounds())
     win.on('restore', () => this.refresh())
+    win.on('blur', () => this.endDrag())
     win.on('closed', () => {
+      this.endDrag()
       this.win = null
     })
 
@@ -171,6 +175,35 @@ export class WindowController {
 
   minimize(): void {
     if (this.win && !this.win.isDestroyed() && this.mode === 'expanded') this.win.minimize()
+  }
+
+  startDrag(): void {
+    const win = this.win
+    if (!win || win.isDestroyed() || this.mode !== 'expanded' || this.dragTimer) return
+    const cursor = screen.getCursorScreenPoint()
+    const bounds = win.getBounds()
+    this.dragOrigin = { cursorX: cursor.x, cursorY: cursor.y, winX: bounds.x, winY: bounds.y }
+    this.dragTimer = setInterval(() => {
+      const origin = this.dragOrigin
+      const current = this.win
+      if (!origin || !current || current.isDestroyed()) {
+        this.endDrag()
+        return
+      }
+      const point = screen.getCursorScreenPoint()
+      current.setPosition(
+        origin.winX + (point.x - origin.cursorX),
+        origin.winY + (point.y - origin.cursorY)
+      )
+    }, 16)
+  }
+
+  endDrag(): void {
+    if (this.dragTimer) {
+      clearInterval(this.dragTimer)
+      this.dragTimer = null
+    }
+    this.dragOrigin = null
   }
 
   close(): void {

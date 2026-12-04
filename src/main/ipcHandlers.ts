@@ -50,6 +50,8 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(IPC.activateTab, (_event, id: unknown) => {
     tabs.activate(Number(id))
   })
+  ipcMain.on(IPC.startWindowDrag, () => controller.startDrag())
+  ipcMain.on(IPC.endWindowDrag, () => controller.endDrag())
 
   ipcMain.handle(IPC.setOpacity, (_event, value: unknown) => {
     const opacity = clampOpacity(Number(value))

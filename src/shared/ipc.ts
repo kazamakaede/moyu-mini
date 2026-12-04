@@ -18,6 +18,8 @@ export const IPC = {
   readerGetState: 'reader:get-state',
   readerSaveProgress: 'reader:save-progress',
   readerSetTypography: 'reader:set-typography',
+  startWindowDrag: 'win:drag-start',
+  endWindowDrag: 'win:drag-end',
   minimize: 'win:minimize',
   close: 'win:close'
 } as const

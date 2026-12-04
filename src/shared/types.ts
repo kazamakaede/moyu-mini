@@ -83,6 +83,8 @@ export interface RendererApi {
   setTheme(value: Theme): Promise<void>
   openLocalFile(path?: string): Promise<boolean>
   openFanqie(): Promise<void>
+  startWindowDrag(): void
+  endWindowDrag(): void
   minimize(): Promise<void>
   closeWindow(): Promise<void>
 }

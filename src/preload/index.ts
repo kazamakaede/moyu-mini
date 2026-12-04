@@ -25,6 +25,8 @@ const api: RendererApi = {
   setTheme: (value) => ipcRenderer.invoke(IPC.setTheme, value),
   openLocalFile: (path?: string) => ipcRenderer.invoke(IPC.openLocalFile, path),
   openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),
+  startWindowDrag: () => ipcRenderer.send(IPC.startWindowDrag),
+  endWindowDrag: () => ipcRenderer.send(IPC.endWindowDrag),
   minimize: () => ipcRenderer.invoke(IPC.minimize),
   closeWindow: () => ipcRenderer.invoke(IPC.close)
 }
