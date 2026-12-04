@@ -4,7 +4,12 @@ import { pathToFileURL } from 'node:url'
 import type { TabInfo, TabKind, Theme } from '../shared/types'
 import { CHROME_HEIGHT } from '../shared/constants'
 import { PAUSE_MEDIA_SCRIPT } from './media'
-import { FANQIE_FIT_SCRIPT, FANQIE_READER_FONT_SCRIPT, LOGIN_FIT_SCRIPT } from './pageScripts'
+import {
+  FANQIE_FIT_SCRIPT,
+  FANQIE_READER_FONT_SCRIPT,
+  LIMESTART_FIT_SCRIPT,
+  LOGIN_FIT_SCRIPT
+} from './pageScripts'
 import { fixFanqieUrl } from './fanqieService'
 import { getConfig } from './store'
 import { buildSearchUrl, classifyAddress } from '../shared/search'
@@ -91,6 +96,7 @@ export class TabManager {
       void webContents.executeJavaScript(LOGIN_FIT_SCRIPT).catch(() => undefined)
       void webContents.executeJavaScript(FANQIE_FIT_SCRIPT).catch(() => undefined)
       void webContents.executeJavaScript(FANQIE_READER_FONT_SCRIPT).catch(() => undefined)
+      void webContents.executeJavaScript(LIMESTART_FIT_SCRIPT).catch(() => undefined)
     })
     this.tabs.push(record)
     if (url) this.navigateUrl(record, url)

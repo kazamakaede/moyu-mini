@@ -22,6 +22,7 @@ const api: RendererApi = {
   setOpacity: (value: number) => ipcRenderer.invoke(IPC.setOpacity, value),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke(IPC.setAlwaysOnTop, value),
   setStealthEnabled: (value: boolean) => ipcRenderer.invoke(IPC.setStealthEnabled, value),
+  setWindowBorder: (value: boolean) => ipcRenderer.invoke(IPC.setWindowBorder, value),
   setTheme: (value) => ipcRenderer.invoke(IPC.setTheme, value),
   openLocalFile: (path?: string) => ipcRenderer.invoke(IPC.openLocalFile, path),
   openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),

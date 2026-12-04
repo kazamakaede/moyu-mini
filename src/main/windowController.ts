@@ -15,6 +15,7 @@ export interface WindowControllerDeps {
   onBoundsChange: (bounds: Rect) => void
   getOpacity: () => number
   getAlwaysOnTop: () => boolean
+  getWindowBorder: () => boolean
 }
 
 export class WindowController {
@@ -62,14 +63,19 @@ export class WindowController {
     this.expandedBounds = { ...bounds }
 
     win.setHasShadow(false)
-    applyRoundedCorners(win)
+    applyRoundedCorners(win, this.deps.getWindowBorder())
     this.refresh()
 
     win.on('resize', () => {
       this.trackBounds()
     })
     win.on('move', () => this.trackBounds())
-    win.on('restore', () => this.refresh())
+    win.on('restore', () => {
+      this.refresh()
+      this.applyCornerStyle()
+    })
+    win.on('show', () => this.applyCornerStyle())
+    win.on('focus', () => this.applyCornerStyle())
     win.on('blur', () => this.endDrag())
     // 点 × / Alt+F4 只隐藏到托盘；真正退出由 before-quit 的 allowQuit() 放行
     win.on('close', (event) => {
@@ -117,6 +123,11 @@ export class WindowController {
       opacity: this.deps.getOpacity(),
       alwaysOnTop: this.deps.getAlwaysOnTop()
     })
+  }
+
+  applyCornerStyle(): void {
+    if (!this.win || this.win.isDestroyed()) return
+    applyRoundedCorners(this.win, this.deps.getWindowBorder())
   }
 
   isCursorInsideWindow(cursor: { x: number; y: number }): boolean {

@@ -11,6 +11,7 @@ export const IPC = {
   setOpacity: 'win:set-opacity',
   setAlwaysOnTop: 'win:set-always-on-top',
   setStealthEnabled: 'stealth:set-enabled',
+  setWindowBorder: 'win:set-window-border',
   setTheme: 'app:set-theme',
   openLocalFile: 'reader:open',
   openFanqie: 'fanqie:open',
