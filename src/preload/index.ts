@@ -26,6 +26,7 @@ const api: RendererApi = {
   setTheme: (value) => ipcRenderer.invoke(IPC.setTheme, value),
   openLocalFile: (path?: string) => ipcRenderer.invoke(IPC.openLocalFile, path),
   openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),
+  openBilibili: () => ipcRenderer.invoke(IPC.openBilibili),
   openSettings: () => ipcRenderer.invoke(IPC.openSettings),
   setSearchEngine: (engine: SearchEngine, name: string, url: string) =>
     ipcRenderer.invoke(IPC.setSearchEngine, engine, name, url),
