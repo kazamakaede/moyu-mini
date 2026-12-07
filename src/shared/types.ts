@@ -97,6 +97,7 @@ export interface RendererApi {
   setTheme(value: Theme): Promise<void>
   openLocalFile(path?: string): Promise<boolean>
   openFanqie(): Promise<void>
+  openBilibili(): Promise<void>
   openSettings(): Promise<void>
   setSearchEngine(engine: SearchEngine, name: string, url: string): Promise<void>
   setStartPage(url: string): Promise<void>

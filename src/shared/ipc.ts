@@ -15,6 +15,7 @@ export const IPC = {
   setTheme: 'app:set-theme',
   openLocalFile: 'reader:open',
   openFanqie: 'fanqie:open',
+  openBilibili: 'bilibili:open',
   openSettings: 'settings:open',
   setSearchEngine: 'settings:set-search-engine',
   setStartPage: 'settings:set-start-page',

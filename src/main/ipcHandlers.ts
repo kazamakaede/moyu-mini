@@ -16,6 +16,7 @@ import {
 import { pickTxtFile, readTxtFile } from './readerService'
 import {
   FANQIE_SHELF_URL,
+  BILIBILI_URL,
   READER_FONT_MAX,
   READER_FONT_MIN,
   READER_LINE_MAX,
@@ -120,6 +121,10 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle(IPC.openFanqie, () => {
     tabs.create(FANQIE_SHELF_URL)
+  })
+
+  ipcMain.handle(IPC.openBilibili, () => {
+    tabs.create(BILIBILI_URL)
   })
 
   ipcMain.handle(IPC.openSettings, () => {

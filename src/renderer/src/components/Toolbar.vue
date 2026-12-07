@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AppState } from '@shared/types'
 
 const props = defineProps<{ state: AppState }>()
@@ -40,12 +40,55 @@ function toggleAlwaysOnTop(): void {
   void api.setAlwaysOnTop(!props.state.alwaysOnTop)
 }
 
+const drawerOpen = ref(false)
+
+function closeDrawer(): void {
+  drawerOpen.value = false
+}
+
+function toggleDrawer(): void {
+  drawerOpen.value = !drawerOpen.value
+}
+
+function onDrawerPointerDown(event: PointerEvent): void {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('.drawer-panel') || target?.closest('[data-drawer-toggle]')) return
+  closeDrawer()
+}
+
+function onDrawerKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeDrawer()
+}
+
+function removeDrawerListeners(): void {
+  document.removeEventListener('pointerdown', onDrawerPointerDown, true)
+  document.removeEventListener('keydown', onDrawerKeydown)
+}
+
+watch(drawerOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', onDrawerPointerDown, true)
+    document.addEventListener('keydown', onDrawerKeydown)
+  } else {
+    removeDrawerListeners()
+  }
+})
+
+onBeforeUnmount(removeDrawerListeners)
+
 function openLocalFile(): void {
+  closeDrawer()
   void api.openLocalFile()
 }
 
 function openFanqie(): void {
+  closeDrawer()
   void api.openFanqie()
+}
+
+function openBilibili(): void {
+  closeDrawer()
+  void api.openBilibili()
 }
 </script>
 
@@ -68,7 +111,14 @@ function openFanqie(): void {
       @blur="onBlur"
       @keydown.enter="submit"
     />
-    <button class="icon" title="番茄小说" aria-label="番茄小说" @click="openFanqie">
+    <button
+      class="icon"
+      :class="{ on: drawerOpen }"
+      title="快捷入口"
+      aria-label="快捷入口"
+      data-drawer-toggle
+      @click="toggleDrawer"
+    >
       <svg
         viewBox="0 0 24 24"
         width="16"
@@ -79,25 +129,63 @@ function openFanqie(): void {
         stroke-linecap="round"
         stroke-linejoin="round"
       >
-        <circle cx="12" cy="14" r="8" />
-        <path d="M12 6c-2.2 0-3.4-1.2-3.4-3.2 1.7 0 2.7.8 3.4 2.2.7-1.4 1.7-2.2 3.4-2.2 0 2-1.2 3.2-3.4 3.2z" />
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
       </svg>
     </button>
-    <button class="icon" title="打开本地小说" aria-label="打开本地小说" @click="openLocalFile">
-      <svg
-        viewBox="0 0 24 24"
-        width="16"
-        height="16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-      </svg>
-    </button>
+    <div v-if="drawerOpen" class="drawer-panel">
+      <button class="drawer-item" title="打开 B 站" @click="openBilibili">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="7" width="18" height="13" rx="3" />
+          <path d="M8 3l3 4M16 3l-3 4" />
+          <path d="M10 11l4 2.5-4 2.5z" fill="currentColor" stroke="none" />
+        </svg>
+        <span>B站</span>
+      </button>
+      <button class="drawer-item" title="打开番茄小说" @click="openFanqie">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="14" r="8" />
+          <path d="M12 6c-2.2 0-3.4-1.2-3.4-3.2 1.7 0 2.7.8 3.4 2.2.7-1.4 1.7-2.2 3.4-2.2 0 2-1.2 3.2-3.4 3.2z" />
+        </svg>
+        <span>番茄小说</span>
+      </button>
+      <button class="drawer-item" title="打开本地电子书" @click="openLocalFile">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        </svg>
+        <span>本地电子书</span>
+      </button>
+    </div>
     <button
       class="icon"
       title="设置"
