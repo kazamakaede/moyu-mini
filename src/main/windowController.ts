@@ -56,7 +56,9 @@ export class WindowController {
       backgroundColor: '#00000000',
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
-        sandbox: false
+        sandbox: false,
+        // 最小化/托盘隐藏时仍需轮询音频输出设备，确保拔出耳机后立即静音
+        backgroundThrottling: false
       }
     })
     this.win = win
@@ -76,7 +78,11 @@ export class WindowController {
     })
     win.on('show', () => this.applyCornerStyle())
     win.on('focus', () => this.applyCornerStyle())
-    win.on('blur', () => this.endDrag())
+    win.on('blur', () => {
+      this.endDrag()
+      // DWM 在失焦时会恢复默认边框，再应用一次以保持无灰边
+      this.applyCornerStyle()
+    })
     // 点 × / Alt+F4 只隐藏到托盘；真正退出由 before-quit 的 allowQuit() 放行
     win.on('close', (event) => {
       if (this.quitting) return

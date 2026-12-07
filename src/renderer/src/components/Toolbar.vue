@@ -40,6 +40,25 @@ function toggleAlwaysOnTop(): void {
   void api.setAlwaysOnTop(!props.state.alwaysOnTop)
 }
 
+const audioTitle = computed(() => {
+  if (!props.state.audioAllowed) {
+    if (props.state.audioSafeDeviceLabel) {
+      return props.state.audioOutputLabel
+        ? `已选设备不是当前默认输出（当前：${props.state.audioOutputLabel}），已自动静音`
+        : '已选设备未连接，已自动静音'
+    }
+    return props.state.audioOutputLabel
+      ? `未连接耳机（当前输出：${props.state.audioOutputLabel}），已自动静音`
+      : '未连接耳机，已自动静音'
+  }
+  return props.state.audioMuted ? '已静音，点击开启声音' : '声音已开启，点击静音'
+})
+
+function toggleAudio(): void {
+  if (typeof api.setAudioMuted !== 'function') return
+  void api.setAudioMuted(!props.state.audioMuted)
+}
+
 const drawerOpen = ref(false)
 
 function closeDrawer(): void {
@@ -113,6 +132,34 @@ function openBilibili(): void {
     />
     <button
       class="icon"
+      :disabled="!state.audioAllowed"
+      :class="{ on: state.audioAllowed && !state.audioMuted }"
+      :title="audioTitle"
+      aria-label="声音"
+      @click="toggleAudio"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M11 5 6 9H2v6h4l5 4z" />
+        <template v-if="state.audioMuted || !state.audioAllowed">
+          <line x1="1" y1="1" x2="23" y2="23" />
+        </template>
+        <template v-else>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </template>
+      </svg>
+    </button>
+    <button
+      class="icon"
       :class="{ on: drawerOpen }"
       title="快捷入口"
       aria-label="快捷入口"
@@ -184,6 +231,22 @@ function openBilibili(): void {
           <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
         </svg>
         <span>本地电子书</span>
+      </button>
+      <button class="drawer-item cancel" title="取消" @click="closeDrawer">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+        <span>取消</span>
       </button>
     </div>
     <button

@@ -3,6 +3,7 @@ import { IPC } from '../shared/ipc'
 import type { AppState } from '../shared/types'
 import type { WindowController } from './windowController'
 import type { TabManager } from './tabManager'
+import type { AudioController } from './audioService'
 import { clampOpacity } from './surface'
 import {
   flushConfig,
@@ -26,12 +27,13 @@ import {
 export interface IpcDeps {
   controller: WindowController
   tabs: TabManager
+  audio: AudioController
   buildState: () => AppState
   onChange: () => void
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { controller, tabs, onChange } = deps
+  const { controller, tabs, audio, onChange } = deps
 
   ipcMain.handle(IPC.getState, () => deps.buildState())
 
@@ -153,6 +155,18 @@ export function registerIpc(deps: IpcDeps): void {
     updateConfig({ restoreTabsOnLaunch: restore })
     if (restore) updateConfig({ tabs: tabs.getUrls() })
     onChange()
+  })
+
+  ipcMain.on(IPC.audioReportOutput, (_event, label: unknown, outputs: unknown) => {
+    audio.report(label, outputs)
+  })
+
+  ipcMain.handle(IPC.audioSetMuted, (_event, value: unknown) => {
+    audio.setMuted(value === true)
+  })
+
+  ipcMain.handle(IPC.audioSetSafeDevice, (_event, label: unknown) => {
+    audio.setSafeDevice(label)
   })
 
   ipcMain.handle(IPC.readerGetData, (event) => {

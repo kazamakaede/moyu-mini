@@ -36,6 +36,7 @@ export class TabManager {
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
   private moveLayoutTimer: ReturnType<typeof setTimeout> | null = null
   private layoutAttempts = 0
+  private audioMuted = true
 
   constructor(
     private readonly win: BrowserWindow,
@@ -77,6 +78,7 @@ export class TabManager {
       kind: 'web'
     }
     const webContents = view.webContents
+    webContents.setAudioMuted(this.audioMuted)
     webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) this.create(url)
       return { action: 'deny' }
@@ -192,6 +194,15 @@ export class TabManager {
   pauseMedia(): void {
     for (const tab of this.tabs) {
       void tab.view.webContents.executeJavaScript(PAUSE_MEDIA_SCRIPT).catch(() => undefined)
+    }
+  }
+
+  setAudioMuted(muted: boolean): void {
+    this.audioMuted = muted
+    for (const tab of this.tabs) {
+      if (tab.kind === 'web' && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.setAudioMuted(muted)
+      }
     }
   }
 
