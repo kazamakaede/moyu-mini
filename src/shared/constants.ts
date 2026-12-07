@@ -6,6 +6,9 @@ export const OPACITY_MAX = 1
 
 export const CHROME_HEIGHT = 76
 
+export const START_PAGE_BG_DARK = '#10141c'
+export const START_PAGE_BG_LIGHT = '#f5f6f8'
+
 export const MIN_WIDTH = 360
 export const MIN_HEIGHT = 240
 export const DEFAULT_WIDTH = 960

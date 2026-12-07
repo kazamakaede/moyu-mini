@@ -2,7 +2,12 @@ import { BrowserWindow, WebContentsView } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { TabInfo, TabKind, Theme } from '../shared/types'
-import { CHROME_HEIGHT, BILIBILI_DESKTOP_WIDTH } from '../shared/constants'
+import {
+  BILIBILI_DESKTOP_WIDTH,
+  CHROME_HEIGHT,
+  START_PAGE_BG_DARK,
+  START_PAGE_BG_LIGHT
+} from '../shared/constants'
 import { PAUSE_MEDIA_SCRIPT } from './media'
 import {
   FANQIE_FIT_SCRIPT,
@@ -53,11 +58,16 @@ export class TabManager {
   }
 
   create(url = '', makeActive = true): number {
+    const theme = this.getTheme()
+    const config = getConfig()
+    // 网页先用主题色打底；内置起始页页面透明，底色由 view 提供，避免首绘前闪底色
+    const builtInStart = !url && !config.startPageUrl
     const view = new WebContentsView({
       webPreferences: { partition: 'persist:moyu', sandbox: true }
     })
-    // 网页按正常浏览器显示自带背景；视图先铺主题底色，避免加载首帧透出桌面
-    view.setBackgroundColor(this.getTheme() === 'light' ? '#ffffff' : '#1c1c1e')
+    view.setBackgroundColor(
+      builtInStart ? startPageBackground(theme) : theme === 'light' ? '#ffffff' : '#1c1c1e'
+    )
     const record: TabRecord = {
       id: this.nextId++,
       view,
@@ -105,9 +115,8 @@ export class TabManager {
     this.tabs.push(record)
     if (url) this.navigateUrl(record, url)
     else {
-      const start = getConfig().startPageUrl
       void webContents
-        .loadURL(start || `${startPageUrl()}?theme=${this.getTheme()}`)
+        .loadURL(config.startPageUrl || `${startPageUrl()}?theme=${theme}`)
         .catch(() => undefined)
     }
     if (makeActive) this.activate(record.id)
@@ -310,10 +319,10 @@ export class TabManager {
     if (!this.win || this.win.isDestroyed()) return
     const script = `document.documentElement.dataset.theme = ${JSON.stringify(theme)};`
     for (const tab of this.tabs) {
-      const applies =
-        tab.kind === 'reader' ||
-        tab.kind === 'settings' ||
-        isStartPageUrl(tab.view.webContents.getURL())
+      const isBuiltInStart =
+        tab.kind === 'web' && isStartPageUrl(tab.view.webContents.getURL())
+      if (isBuiltInStart) tab.view.setBackgroundColor(startPageBackground(theme))
+      const applies = tab.kind === 'reader' || tab.kind === 'settings' || isBuiltInStart
       if (applies) {
         void tab.view.webContents.executeJavaScript(script).catch(() => undefined)
       }
@@ -426,4 +435,8 @@ function startPageUrl(): string {
 
 function isStartPageUrl(url: string): boolean {
   return url.split('?')[0] === startPageUrl()
+}
+
+function startPageBackground(theme: Theme): string {
+  return theme === 'light' ? START_PAGE_BG_LIGHT : START_PAGE_BG_DARK
 }
