@@ -17,7 +17,6 @@ document.title = '新标签页'
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--start-bg);
   color: var(--start-mark);
 }
 
