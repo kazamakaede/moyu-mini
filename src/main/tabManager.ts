@@ -2,7 +2,7 @@ import { BrowserWindow, WebContentsView } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { TabInfo, TabKind, Theme } from '../shared/types'
-import { CHROME_HEIGHT } from '../shared/constants'
+import { CHROME_HEIGHT, BILIBILI_DESKTOP_WIDTH } from '../shared/constants'
 import { PAUSE_MEDIA_SCRIPT } from './media'
 import {
   FANQIE_FIT_SCRIPT,
@@ -37,7 +37,10 @@ export class TabManager {
     private readonly onChange: () => void,
     private readonly getTheme: () => Theme
   ) {
-    this.win.on('resize', () => this.layout())
+    this.win.on('resize', () => {
+      this.layout()
+      for (const tab of this.tabs) this.applySiteZoom(tab)
+    })
     this.win.on('show', () => this.layout())
     this.win.on('restore', () => this.layout())
     this.win.on('move', () => this.scheduleMoveLayout())
@@ -75,6 +78,7 @@ export class TabManager {
         return
       }
       record.url = isStartPageUrl(target) ? '' : target
+      this.applySiteZoom(record)
       this.onChange()
     }
     webContents.on('page-title-updated', (_event, title) => {
@@ -366,6 +370,25 @@ export class TabManager {
       this.moveLayoutTimer = null
       this.layout()
     }, 120)
+  }
+
+  /** B 站桌面布局固定 1100px，按窗口内容宽度整体缩放以适配小窗 */
+  private applySiteZoom(record: TabRecord): void {
+    const wc = record.view.webContents
+    if (wc.isDestroyed() || !this.win || this.win.isDestroyed()) return
+    let isBilibili = false
+    try {
+      isBilibili = /(^|\.)bilibili\.com$/i.test(new URL(wc.getURL()).hostname)
+    } catch {
+      /* 空 URL 或本地页 */
+    }
+    if (!isBilibili) {
+      if (Math.abs(wc.getZoomFactor() - 1) > 0.001) wc.setZoomFactor(1)
+      return
+    }
+    const [width] = this.win.getContentSize()
+    const factor = Math.min(1, Math.max(0.2, width / BILIBILI_DESKTOP_WIDTH))
+    if (Math.abs(wc.getZoomFactor() - factor) > 0.001) wc.setZoomFactor(factor)
   }
 
   private scheduleLayoutRetry(): void {

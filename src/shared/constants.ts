@@ -20,3 +20,5 @@ export const READER_MAX_BYTES = 30 * 1024 * 1024
 export const FANQIE_SHELF_URL = 'https://fanqienovel.com/bookshelf?force_mobile=0'
 
 export const BILIBILI_URL = 'https://www.bilibili.com/'
+
+export const BILIBILI_DESKTOP_WIDTH = 1100
