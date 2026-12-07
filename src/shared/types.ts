@@ -21,6 +21,11 @@ export interface TabInfo {
   kind: TabKind
 }
 
+export interface AudioOutput {
+  id: string
+  label: string
+}
+
 export interface ReaderProgress {
   chapter: number
   ratio: number
@@ -57,6 +62,11 @@ export interface AppState {
   customSearchUrl: string
   startPageUrl: string
   restoreTabsOnLaunch: boolean
+  audioAllowed: boolean
+  audioMuted: boolean
+  audioOutputLabel: string
+  audioSafeDeviceLabel: string
+  audioOutputs: AudioOutput[]
   tabs: TabInfo[]
   activeTabId: number | null
   canGoBack: boolean
@@ -75,6 +85,7 @@ export interface AppConfig {
   customSearchUrl: string
   startPageUrl: string
   restoreTabsOnLaunch: boolean
+  audioSafeDeviceLabel: string
   tabs: string[]
   readerFontSize: number
   readerLineHeight: number
@@ -102,6 +113,9 @@ export interface RendererApi {
   setSearchEngine(engine: SearchEngine, name: string, url: string): Promise<void>
   setStartPage(url: string): Promise<void>
   setRestoreTabsOnLaunch(value: boolean): Promise<void>
+  reportAudioOutput(defaultLabel: string, outputs: AudioOutput[]): void
+  setAudioMuted(value: boolean): Promise<void>
+  setAudioSafeDevice(label: string): Promise<void>
   setWindowBorder(value: boolean): Promise<void>
   startWindowDrag(): void
   endWindowDrag(): void

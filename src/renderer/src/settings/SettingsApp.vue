@@ -34,6 +34,16 @@ onBeforeUnmount(() => {
 })
 
 const opacityPercent = computed(() => Math.round((state.value?.opacity ?? 1) * 100))
+const audioOutputs = computed(() => state.value?.audioOutputs ?? [])
+const audioSafeDevice = computed(() => state.value?.audioSafeDeviceLabel ?? '')
+const audioOutputLabel = computed(() => state.value?.audioOutputLabel ?? '')
+const audioAllowed = computed(() => state.value?.audioAllowed ?? false)
+const audioMuted = computed(() => state.value?.audioMuted ?? true)
+const audioSelectionMissing = computed(
+  () =>
+    !!audioSafeDevice.value &&
+    !audioOutputs.value.some((output) => output.label === audioSafeDevice.value)
+)
 
 function setTheme(theme: Theme): void {
   void api.setTheme(theme)
@@ -57,6 +67,11 @@ function toggleStealth(event: Event): void {
 function toggleWindowBorder(event: Event): void {
   const checked = (event.target as HTMLInputElement).checked
   void api.setWindowBorder(checked)
+}
+
+function setAudioSafeDevice(event: Event): void {
+  if (typeof api.setAudioSafeDevice !== 'function') return
+  void api.setAudioSafeDevice((event.target as HTMLSelectElement).value)
 }
 
 async function applySearch(): Promise<void> {
@@ -173,6 +188,32 @@ function onRestoreChange(event: Event): void {
         </label>
       </div>
       <p class="hint">关闭后保留 Windows 原生圆角，但去掉系统绘制的灰边。</p>
+    </section>
+
+    <section class="section">
+      <h2>音频</h2>
+      <div class="row">
+        <span class="label">允许发声</span>
+        <select class="select" :value="audioSafeDevice" @change="setAudioSafeDevice">
+          <option value="">自动识别耳机</option>
+          <option
+            v-for="output in audioOutputs"
+            :key="output.id"
+            :value="output.label"
+          >
+            {{ output.label }}
+          </option>
+          <option v-if="audioSelectionMissing" :value="audioSafeDevice">
+            {{ audioSafeDevice }}（当前不可用）
+          </option>
+        </select>
+      </div>
+      <p class="hint">
+        未连接耳机或当前默认输出不是选中设备时，小窗强制静音。若耳机被 Windows 识别成扬声器，在这里选中它；它成为默认输出后可用工具栏按钮开启声音，且每次连接默认静音。
+      </p>
+      <p class="hint">
+        当前默认输出：{{ audioOutputLabel || '未检测到' }}；{{ audioAllowed ? (audioMuted ? '已允许，当前静音' : '声音已开启') : '已自动静音' }}
+      </p>
     </section>
 
     <section class="section">
