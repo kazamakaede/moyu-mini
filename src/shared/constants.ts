@@ -6,6 +6,9 @@ export const OPACITY_MAX = 1
 
 export const CHROME_HEIGHT = 76
 
+export const START_PAGE_BG_DARK = '#10141c'
+export const START_PAGE_BG_LIGHT = '#f5f6f8'
+
 export const MIN_WIDTH = 360
 export const MIN_HEIGHT = 240
 export const DEFAULT_WIDTH = 960
@@ -18,3 +21,7 @@ export const READER_LINE_MAX = 2.4
 export const READER_MAX_BYTES = 30 * 1024 * 1024
 
 export const FANQIE_SHELF_URL = 'https://fanqienovel.com/bookshelf?force_mobile=0'
+
+export const BILIBILI_URL = 'https://www.bilibili.com/'
+
+export const BILIBILI_DESKTOP_WIDTH = 1100

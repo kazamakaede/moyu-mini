@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState, RendererApi, SearchEngine } from '../shared/types'
+import type { AppState, AudioOutput, RendererApi, SearchEngine } from '../shared/types'
 
 const api: RendererApi = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<AppState>,
@@ -26,11 +26,16 @@ const api: RendererApi = {
   setTheme: (value) => ipcRenderer.invoke(IPC.setTheme, value),
   openLocalFile: (path?: string) => ipcRenderer.invoke(IPC.openLocalFile, path),
   openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),
+  openBilibili: () => ipcRenderer.invoke(IPC.openBilibili),
   openSettings: () => ipcRenderer.invoke(IPC.openSettings),
   setSearchEngine: (engine: SearchEngine, name: string, url: string) =>
     ipcRenderer.invoke(IPC.setSearchEngine, engine, name, url),
   setStartPage: (url: string) => ipcRenderer.invoke(IPC.setStartPage, url),
   setRestoreTabsOnLaunch: (value: boolean) => ipcRenderer.invoke(IPC.setRestoreTabs, value),
+  reportAudioOutput: (defaultLabel: string, outputs: AudioOutput[]) =>
+    ipcRenderer.send(IPC.audioReportOutput, defaultLabel, outputs),
+  setAudioMuted: (value: boolean) => ipcRenderer.invoke(IPC.audioSetMuted, value),
+  setAudioSafeDevice: (label: string) => ipcRenderer.invoke(IPC.audioSetSafeDevice, label),
   startWindowDrag: () => ipcRenderer.send(IPC.startWindowDrag),
   endWindowDrag: () => ipcRenderer.send(IPC.endWindowDrag),
   minimize: () => ipcRenderer.invoke(IPC.minimize),

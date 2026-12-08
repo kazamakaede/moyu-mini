@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AppState } from '@shared/types'
 
 const props = defineProps<{ state: AppState }>()
@@ -40,12 +40,74 @@ function toggleAlwaysOnTop(): void {
   void api.setAlwaysOnTop(!props.state.alwaysOnTop)
 }
 
+const audioTitle = computed(() => {
+  if (!props.state.audioAllowed) {
+    if (props.state.audioSafeDeviceLabel) {
+      return props.state.audioOutputLabel
+        ? `已选设备不是当前默认输出（当前：${props.state.audioOutputLabel}），已自动静音`
+        : '已选设备未连接，已自动静音'
+    }
+    return props.state.audioOutputLabel
+      ? `未连接耳机（当前输出：${props.state.audioOutputLabel}），已自动静音`
+      : '未连接耳机，已自动静音'
+  }
+  return props.state.audioMuted ? '已静音，点击开启声音' : '声音已开启，点击静音'
+})
+
+function toggleAudio(): void {
+  if (typeof api.setAudioMuted !== 'function') return
+  void api.setAudioMuted(!props.state.audioMuted)
+}
+
+const drawerOpen = ref(false)
+
+function closeDrawer(): void {
+  drawerOpen.value = false
+}
+
+function toggleDrawer(): void {
+  drawerOpen.value = !drawerOpen.value
+}
+
+function onDrawerPointerDown(event: PointerEvent): void {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('.drawer-panel') || target?.closest('[data-drawer-toggle]')) return
+  closeDrawer()
+}
+
+function onDrawerKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeDrawer()
+}
+
+function removeDrawerListeners(): void {
+  document.removeEventListener('pointerdown', onDrawerPointerDown, true)
+  document.removeEventListener('keydown', onDrawerKeydown)
+}
+
+watch(drawerOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', onDrawerPointerDown, true)
+    document.addEventListener('keydown', onDrawerKeydown)
+  } else {
+    removeDrawerListeners()
+  }
+})
+
+onBeforeUnmount(removeDrawerListeners)
+
 function openLocalFile(): void {
+  closeDrawer()
   void api.openLocalFile()
 }
 
 function openFanqie(): void {
+  closeDrawer()
   void api.openFanqie()
+}
+
+function openBilibili(): void {
+  closeDrawer()
+  void api.openBilibili()
 }
 </script>
 
@@ -68,7 +130,14 @@ function openFanqie(): void {
       @blur="onBlur"
       @keydown.enter="submit"
     />
-    <button class="icon" title="番茄小说" aria-label="番茄小说" @click="openFanqie">
+    <button
+      class="icon"
+      :disabled="!state.audioAllowed"
+      :class="{ on: state.audioAllowed && !state.audioMuted }"
+      :title="audioTitle"
+      aria-label="声音"
+      @click="toggleAudio"
+    >
       <svg
         viewBox="0 0 24 24"
         width="16"
@@ -79,11 +148,24 @@ function openFanqie(): void {
         stroke-linecap="round"
         stroke-linejoin="round"
       >
-        <circle cx="12" cy="14" r="8" />
-        <path d="M12 6c-2.2 0-3.4-1.2-3.4-3.2 1.7 0 2.7.8 3.4 2.2.7-1.4 1.7-2.2 3.4-2.2 0 2-1.2 3.2-3.4 3.2z" />
+        <path d="M11 5 6 9H2v6h4l5 4z" />
+        <template v-if="state.audioMuted || !state.audioAllowed">
+          <line x1="1" y1="1" x2="23" y2="23" />
+        </template>
+        <template v-else>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </template>
       </svg>
     </button>
-    <button class="icon" title="打开本地小说" aria-label="打开本地小说" @click="openLocalFile">
+    <button
+      class="icon"
+      :class="{ on: drawerOpen }"
+      title="快捷入口"
+      aria-label="快捷入口"
+      data-drawer-toggle
+      @click="toggleDrawer"
+    >
       <svg
         viewBox="0 0 24 24"
         width="16"
@@ -94,10 +176,79 @@ function openFanqie(): void {
         stroke-linecap="round"
         stroke-linejoin="round"
       >
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
       </svg>
     </button>
+    <div v-if="drawerOpen" class="drawer-panel">
+      <button class="drawer-item" title="打开 B 站" @click="openBilibili">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="7" width="18" height="13" rx="3" />
+          <path d="M8 3l3 4M16 3l-3 4" />
+          <path d="M10 11l4 2.5-4 2.5z" fill="currentColor" stroke="none" />
+        </svg>
+        <span>B站</span>
+      </button>
+      <button class="drawer-item" title="打开番茄小说" @click="openFanqie">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="14" r="8" />
+          <path d="M12 6c-2.2 0-3.4-1.2-3.4-3.2 1.7 0 2.7.8 3.4 2.2.7-1.4 1.7-2.2 3.4-2.2 0 2-1.2 3.2-3.4 3.2z" />
+        </svg>
+        <span>番茄小说</span>
+      </button>
+      <button class="drawer-item" title="打开本地电子书" @click="openLocalFile">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        </svg>
+        <span>本地电子书</span>
+      </button>
+      <button class="drawer-item cancel" title="取消" @click="closeDrawer">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+        <span>取消</span>
+      </button>
+    </div>
     <button
       class="icon"
       title="设置"

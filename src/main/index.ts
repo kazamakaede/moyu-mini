@@ -4,6 +4,7 @@ import { IPC } from '../shared/ipc'
 import { flushConfig, getConfig, initStore, updateConfig } from './store'
 import { WindowController } from './windowController'
 import { TabManager } from './tabManager'
+import { AudioController } from './audioService'
 import { StealthWatcher } from './stealthWatcher'
 import { registerIpc } from './ipcHandlers'
 import { createTray, destroyTray, isTrayCreated } from './tray'
@@ -11,6 +12,7 @@ import { installFanqieUserAgent } from './fanqieService'
 
 let controller!: WindowController
 let tabs!: TabManager
+let audio!: AudioController
 let watcher!: StealthWatcher
 
 function buildState(): AppState {
@@ -27,6 +29,7 @@ function buildState(): AppState {
     customSearchUrl: config.customSearchUrl,
     startPageUrl: config.startPageUrl,
     restoreTabsOnLaunch: config.restoreTabsOnLaunch,
+    ...audio.getState(),
     tabs: tabs.list(),
     activeTabId: tabs.getActiveId(),
     canGoBack: tabs.canGoBack(),
@@ -70,6 +73,7 @@ if (!gotLock) {
     if (!win) return
 
     tabs = new TabManager(win, () => broadcast(), () => getConfig().theme)
+    audio = new AudioController(tabs, () => broadcast())
     const restore = config.restoreTabsOnLaunch && config.tabs.length > 0
     tabs.init(restore ? config.tabs : [''])
 
@@ -86,6 +90,7 @@ if (!gotLock) {
     registerIpc({
       controller,
       tabs,
+      audio,
       buildState,
       onChange: () => broadcast()
     })
@@ -96,6 +101,7 @@ if (!gotLock) {
       ;(globalThis as Record<string, unknown>).__moyuDebug = {
         controller,
         tabs,
+        audio,
         watcher,
         screen,
         getConfig,

@@ -1,11 +1,9 @@
 :root {
-  --start-bg: #10141c;
   --start-mark: #3a4250;
   --start-hint: #2c333f;
 }
 
 [data-theme='light'] {
-  --start-bg: #f5f6f8;
   --start-mark: #9aa3b2;
   --start-hint: #b7bec9;
 }
@@ -15,7 +13,7 @@ body,
 #app {
   margin: 0;
   height: 100%;
-  background: var(--start-bg);
+  background: transparent;
 }
 
 body {

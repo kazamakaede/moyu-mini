@@ -139,6 +139,51 @@ button {
   opacity: 0.8;
 }
 
+.drawer-panel {
+  position: fixed;
+  top: 4px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--chrome-bg-strong);
+  border: 1px solid var(--chrome-border-soft);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+  z-index: 40;
+  -webkit-app-region: no-drag;
+}
+
+.drawer-item {
+  width: 72px;
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 8px;
+  color: var(--chrome-text);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.drawer-item:hover {
+  background: var(--chrome-hover);
+}
+
+.drawer-item.cancel {
+  width: 52px;
+  color: var(--chrome-muted);
+}
+
+.drawer-item svg {
+  width: 20px;
+  height: 20px;
+}
+
 .tabs {
   display: flex;
   align-items: center;

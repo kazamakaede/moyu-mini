@@ -3,6 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AppConfig, ReaderProgress, Rect, SearchEngine } from '../shared/types'
 import { isValidSearchTemplate, isValidStartPageUrl } from '../shared/search'
+import { normalizeAudioLabel } from '../shared/audio'
 import {
   OPACITY_MAX,
   OPACITY_MIN,
@@ -24,6 +25,7 @@ const DEFAULT_CONFIG: AppConfig = {
   customSearchUrl: '',
   startPageUrl: '',
   restoreTabsOnLaunch: true,
+  audioSafeDeviceLabel: '',
   tabs: [],
   readerFontSize: 18,
   readerLineHeight: 1.8,
@@ -102,6 +104,10 @@ function sanitize(raw: unknown): AppConfig {
     customSearchUrl: sanitizeCustomSearchUrl(data.customSearchUrl),
     startPageUrl: sanitizeStartPageUrl(data.startPageUrl),
     restoreTabsOnLaunch: data.restoreTabsOnLaunch !== false,
+    audioSafeDeviceLabel:
+      typeof data.audioSafeDeviceLabel === 'string'
+        ? normalizeAudioLabel(data.audioSafeDeviceLabel).slice(0, 200)
+        : '',
     tabs: Array.isArray(data.tabs)
       ? data.tabs
           .filter((item): item is string => typeof item === 'string' && /^https?:\/\//i.test(item))

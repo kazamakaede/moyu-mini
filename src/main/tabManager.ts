@@ -2,7 +2,12 @@ import { BrowserWindow, WebContentsView } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { TabInfo, TabKind, Theme } from '../shared/types'
-import { CHROME_HEIGHT } from '../shared/constants'
+import {
+  BILIBILI_DESKTOP_WIDTH,
+  CHROME_HEIGHT,
+  START_PAGE_BG_DARK,
+  START_PAGE_BG_LIGHT
+} from '../shared/constants'
 import { PAUSE_MEDIA_SCRIPT } from './media'
 import {
   FANQIE_FIT_SCRIPT,
@@ -31,13 +36,17 @@ export class TabManager {
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
   private moveLayoutTimer: ReturnType<typeof setTimeout> | null = null
   private layoutAttempts = 0
+  private audioMuted = true
 
   constructor(
     private readonly win: BrowserWindow,
     private readonly onChange: () => void,
     private readonly getTheme: () => Theme
   ) {
-    this.win.on('resize', () => this.layout())
+    this.win.on('resize', () => {
+      this.layout()
+      for (const tab of this.tabs) this.applySiteZoom(tab)
+    })
     this.win.on('show', () => this.layout())
     this.win.on('restore', () => this.layout())
     this.win.on('move', () => this.scheduleMoveLayout())
@@ -50,11 +59,16 @@ export class TabManager {
   }
 
   create(url = '', makeActive = true): number {
+    const theme = this.getTheme()
+    const config = getConfig()
+    // 网页先用主题色打底；内置起始页页面透明，底色由 view 提供，避免首绘前闪底色
+    const builtInStart = !url && !config.startPageUrl
     const view = new WebContentsView({
       webPreferences: { partition: 'persist:moyu', sandbox: true }
     })
-    // 网页按正常浏览器显示自带背景；视图先铺主题底色，避免加载首帧透出桌面
-    view.setBackgroundColor(this.getTheme() === 'light' ? '#ffffff' : '#1c1c1e')
+    view.setBackgroundColor(
+      builtInStart ? startPageBackground(theme) : theme === 'light' ? '#ffffff' : '#1c1c1e'
+    )
     const record: TabRecord = {
       id: this.nextId++,
       view,
@@ -64,6 +78,7 @@ export class TabManager {
       kind: 'web'
     }
     const webContents = view.webContents
+    webContents.setAudioMuted(this.audioMuted)
     webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) this.create(url)
       return { action: 'deny' }
@@ -75,6 +90,7 @@ export class TabManager {
         return
       }
       record.url = isStartPageUrl(target) ? '' : target
+      this.applySiteZoom(record)
       this.onChange()
     }
     webContents.on('page-title-updated', (_event, title) => {
@@ -101,9 +117,8 @@ export class TabManager {
     this.tabs.push(record)
     if (url) this.navigateUrl(record, url)
     else {
-      const start = getConfig().startPageUrl
       void webContents
-        .loadURL(start || `${startPageUrl()}?theme=${this.getTheme()}`)
+        .loadURL(config.startPageUrl || `${startPageUrl()}?theme=${theme}`)
         .catch(() => undefined)
     }
     if (makeActive) this.activate(record.id)
@@ -179,6 +194,15 @@ export class TabManager {
   pauseMedia(): void {
     for (const tab of this.tabs) {
       void tab.view.webContents.executeJavaScript(PAUSE_MEDIA_SCRIPT).catch(() => undefined)
+    }
+  }
+
+  setAudioMuted(muted: boolean): void {
+    this.audioMuted = muted
+    for (const tab of this.tabs) {
+      if (tab.kind === 'web' && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.setAudioMuted(muted)
+      }
     }
   }
 
@@ -306,10 +330,10 @@ export class TabManager {
     if (!this.win || this.win.isDestroyed()) return
     const script = `document.documentElement.dataset.theme = ${JSON.stringify(theme)};`
     for (const tab of this.tabs) {
-      const applies =
-        tab.kind === 'reader' ||
-        tab.kind === 'settings' ||
-        isStartPageUrl(tab.view.webContents.getURL())
+      const isBuiltInStart =
+        tab.kind === 'web' && isStartPageUrl(tab.view.webContents.getURL())
+      if (isBuiltInStart) tab.view.setBackgroundColor(startPageBackground(theme))
+      const applies = tab.kind === 'reader' || tab.kind === 'settings' || isBuiltInStart
       if (applies) {
         void tab.view.webContents.executeJavaScript(script).catch(() => undefined)
       }
@@ -368,6 +392,25 @@ export class TabManager {
     }, 120)
   }
 
+  /** B 站桌面布局固定 1100px，按窗口内容宽度整体缩放以适配小窗 */
+  private applySiteZoom(record: TabRecord): void {
+    const wc = record.view.webContents
+    if (wc.isDestroyed() || !this.win || this.win.isDestroyed()) return
+    let isBilibili = false
+    try {
+      isBilibili = /(^|\.)bilibili\.com$/i.test(new URL(wc.getURL()).hostname)
+    } catch {
+      /* 空 URL 或本地页 */
+    }
+    if (!isBilibili) {
+      if (Math.abs(wc.getZoomFactor() - 1) > 0.001) wc.setZoomFactor(1)
+      return
+    }
+    const [width] = this.win.getContentSize()
+    const factor = Math.min(1, Math.max(0.2, width / BILIBILI_DESKTOP_WIDTH))
+    if (Math.abs(wc.getZoomFactor() - factor) > 0.001) wc.setZoomFactor(factor)
+  }
+
   private scheduleLayoutRetry(): void {
     if (this.layoutRetry || this.layoutAttempts >= 40) return
     this.layoutAttempts += 1
@@ -403,4 +446,8 @@ function startPageUrl(): string {
 
 function isStartPageUrl(url: string): boolean {
   return url.split('?')[0] === startPageUrl()
+}
+
+function startPageBackground(theme: Theme): string {
+  return theme === 'light' ? START_PAGE_BG_LIGHT : START_PAGE_BG_DARK
 }
