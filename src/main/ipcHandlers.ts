@@ -1,20 +1,23 @@
 import { dialog, ipcMain } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState } from '../shared/types'
+import type { AppState, FanqieFormat } from '../shared/types'
 import type { WindowController } from './windowController'
 import type { TabManager } from './tabManager'
 import type { AudioController } from './audioService'
+import type { FanqieDownloadService } from './fanqie/downloadService'
 import { clampOpacity } from './surface'
 import {
   flushConfig,
   getConfig,
   sanitizeCustomSearchName,
   sanitizeCustomSearchUrl,
+  sanitizeFanqieFormat,
+  sanitizePath,
   sanitizeSearchEngine,
   sanitizeStartPageUrl,
   updateConfig
 } from './store'
-import { pickTxtFile, readTxtFile } from './readerService'
+import { pickBookPath, readBookFile } from './readerService'
 import {
   FANQIE_SHELF_URL,
   BILIBILI_URL,
@@ -28,12 +31,13 @@ export interface IpcDeps {
   controller: WindowController
   tabs: TabManager
   audio: AudioController
+  fanqieDownload: FanqieDownloadService
   buildState: () => AppState
   onChange: () => void
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { controller, tabs, audio, onChange } = deps
+  const { controller, tabs, audio, fanqieDownload, onChange } = deps
 
   ipcMain.handle(IPC.getState, () => deps.buildState())
 
@@ -100,12 +104,13 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(IPC.openLocalFile, async (_event, path: unknown) => {
     const win = controller.getWindow()
     try {
-      const picked =
-        typeof path === 'string' && path.length > 0
-          ? await readTxtFile(path)
-          : await pickTxtFile(win)
-      if (!picked) return false
-      tabs.openReader(picked.path, picked.title, picked.bytes)
+      let target = typeof path === 'string' && path.length > 0 ? path : ''
+      if (!target) {
+        const picked = await pickBookPath(win)
+        if (!picked) return false
+        target = picked.path
+      }
+      tabs.openReader(await readBookFile(target))
       return true
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -169,6 +174,70 @@ export function registerIpc(deps: IpcDeps): void {
     audio.setSafeDevice(label)
   })
 
+  ipcMain.handle(IPC.fanqieResolve, async () => {
+    await fanqieDownload.resolve()
+  })
+
+  ipcMain.handle(IPC.fanqieStart, async (_event, value: unknown) => {
+    const format: FanqieFormat =
+      value === 'txt' || value === 'both' ? value : sanitizeFanqieFormat(value)
+    await fanqieDownload.start(format)
+  })
+
+  ipcMain.handle(IPC.fanqieCancel, async () => {
+    await fanqieDownload.cancel()
+  })
+
+  ipcMain.handle(IPC.fanqieProbe, () => fanqieDownload.probe())
+
+  ipcMain.handle(IPC.fanqieSetFormat, (_event, value: unknown) => {
+    updateConfig({ fanqieFormat: sanitizeFanqieFormat(value) })
+    onChange()
+  })
+
+  ipcMain.handle(IPC.fanqieShowError, async () => {
+    const win = controller.getWindow()
+    const state = fanqieDownload.getState()
+    if (!win) return
+    await dialog.showMessageBox(win, {
+      type: 'error',
+      title: '番茄下载失败',
+      message: state.error || state.message || '未知错误',
+      buttons: ['确定']
+    })
+  })
+
+  ipcMain.handle(IPC.fanqiePickDownloader, async () => {
+    const win = controller.getWindow()
+    const options = {
+      title: '选择番茄下载器',
+      properties: ['openFile' as const],
+      filters: [{ name: '可执行文件', extensions: ['exe'] }]
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return false
+    updateConfig({ fanqieDownloaderPath: sanitizePath(result.filePaths[0]) })
+    onChange()
+    return true
+  })
+
+  ipcMain.handle(IPC.fanqiePickSaveDir, async () => {
+    const win = controller.getWindow()
+    const options = {
+      title: '选择番茄小说保存目录',
+      properties: ['openDirectory' as const, 'createDirectory' as const]
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return false
+    updateConfig({ fanqieSaveDir: sanitizePath(result.filePaths[0]) })
+    onChange()
+    return true
+  })
+
   ipcMain.handle(IPC.readerGetData, (event) => {
     return tabs.getReaderDataByWebContents(event.sender.id)
   })
@@ -214,9 +283,6 @@ export function registerIpc(deps: IpcDeps): void {
     })
   })
 
-  ipcMain.handle(IPC.minimize, () => {
-    controller.minimize()
-  })
   ipcMain.handle(IPC.close, () => {
     flushConfig()
     controller.hideToTray()

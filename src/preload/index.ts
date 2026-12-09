@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState, AudioOutput, RendererApi, SearchEngine } from '../shared/types'
+import type { AppState, AudioOutput, FanqieFormat, RendererApi, SearchEngine } from '../shared/types'
 
 const api: RendererApi = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<AppState>,
@@ -36,9 +36,17 @@ const api: RendererApi = {
     ipcRenderer.send(IPC.audioReportOutput, defaultLabel, outputs),
   setAudioMuted: (value: boolean) => ipcRenderer.invoke(IPC.audioSetMuted, value),
   setAudioSafeDevice: (label: string) => ipcRenderer.invoke(IPC.audioSetSafeDevice, label),
+  fanqieResolve: () => ipcRenderer.invoke(IPC.fanqieResolve),
+  fanqieStart: (format: FanqieFormat) => ipcRenderer.invoke(IPC.fanqieStart, format),
+  fanqieCancel: () => ipcRenderer.invoke(IPC.fanqieCancel),
+  fanqiePickDownloader: () => ipcRenderer.invoke(IPC.fanqiePickDownloader),
+  fanqiePickSaveDir: () => ipcRenderer.invoke(IPC.fanqiePickSaveDir),
+  fanqieProbe: () => ipcRenderer.invoke(IPC.fanqieProbe),
+  setFanqieFormat: (format: FanqieFormat) =>
+    ipcRenderer.invoke(IPC.fanqieSetFormat, format),
+  fanqieShowError: () => ipcRenderer.invoke(IPC.fanqieShowError),
   startWindowDrag: () => ipcRenderer.send(IPC.startWindowDrag),
   endWindowDrag: () => ipcRenderer.send(IPC.endWindowDrag),
-  minimize: () => ipcRenderer.invoke(IPC.minimize),
   closeWindow: () => ipcRenderer.invoke(IPC.close)
 }
 

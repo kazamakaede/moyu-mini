@@ -59,6 +59,7 @@ body {
 }
 
 .tabstrip {
+  position: relative;
   height: 36px;
   display: flex;
   align-items: center;
@@ -69,6 +70,22 @@ body {
   -webkit-app-region: drag;
 }
 
+.drag-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(255, 255, 255, 0.001);
+  -webkit-app-region: drag;
+}
+
+.tabs,
+.tab-new,
+.spacer,
+.tabstrip > .icon {
+  position: relative;
+  z-index: 1;
+}
+
 .toolbar {
   height: 40px;
   display: flex;
@@ -77,6 +94,37 @@ body {
   padding: 0 8px;
   background: var(--chrome-bg-strong);
   -webkit-app-region: drag;
+}
+
+.toolbar-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.toolbar-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-app-region: no-drag;
+}
+
+.toolbar-extra::-webkit-scrollbar {
+  display: none;
+}
+
+.icon.nav {
+  width: 22px;
+  font-size: 13px;
 }
 
 button,
@@ -265,4 +313,9 @@ button {
 
 .spacer {
   flex: 1;
+  min-width: 36px;
+  height: 100%;
+  align-self: stretch;
+  background: rgba(255, 255, 255, 0.001);
+  -webkit-app-region: drag;
 }

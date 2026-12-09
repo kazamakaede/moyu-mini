@@ -4,13 +4,21 @@ export interface Chapter {
 }
 
 export function decodeTxt(bytes: Uint8Array): string {
+  const data =
+    bytes instanceof Uint8Array
+      ? bytes
+      : new Uint8Array((bytes as unknown as ArrayLike<number>) ?? [])
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return new TextDecoder('utf-8', { fatal: true }).decode(data)
   } catch {
     try {
-      return new TextDecoder('gbk').decode(bytes)
+      return new TextDecoder('gb18030').decode(data)
     } catch {
-      return new TextDecoder('utf-8').decode(bytes)
+      try {
+        return new TextDecoder('gbk').decode(data)
+      } catch {
+        return new TextDecoder('utf-8').decode(data)
+      }
     }
   }
 }

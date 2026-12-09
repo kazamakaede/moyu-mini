@@ -203,10 +203,6 @@ export class WindowController {
     return inside
   }
 
-  minimize(): void {
-    if (this.win && !this.win.isDestroyed() && this.mode === 'expanded') this.win.minimize()
-  }
-
   startDrag(): void {
     const win = this.win
     if (!win || win.isDestroyed() || this.mode !== 'expanded' || this.dragTimer) return

@@ -1,7 +1,8 @@
 import { BrowserWindow, WebContentsView } from 'electron'
+import type { WebContents } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { TabInfo, TabKind, Theme } from '../shared/types'
+import type { ReaderData, ReaderTabRef, TabInfo, TabKind, Theme } from '../shared/types'
 import {
   BILIBILI_DESKTOP_WIDTH,
   CHROME_HEIGHT,
@@ -32,7 +33,7 @@ export class TabManager {
   private tabs: TabRecord[] = []
   private activeId: number | null = null
   private nextId = 1
-  private readonly readerData = new Map<number, { path: string; title: string; bytes: Buffer }>()
+  private readonly readerData = new Map<number, ReaderData>()
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
   private moveLayoutTimer: ReturnType<typeof setTimeout> | null = null
   private layoutAttempts = 0
@@ -216,7 +217,7 @@ export class TabManager {
     }))
   }
 
-  openReader(path: string, title: string, bytes: Buffer): number {
+  openReader(data: ReaderData, makeActive = true): number {
     const view = new WebContentsView({
       webPreferences: {
         preload: join(__dirname, '../preload/reader.js'),
@@ -227,15 +228,15 @@ export class TabManager {
     const record: TabRecord = {
       id: this.nextId++,
       view,
-      title,
-      url: path,
+      title: data.title || '本地小说',
+      url: data.path,
       loading: false,
       kind: 'reader'
     }
-    this.readerData.set(record.id, { path, title, bytes })
+    this.readerData.set(record.id, data)
     const webContents = view.webContents
     webContents.on('page-title-updated', (_event, nextTitle) => {
-      record.title = nextTitle || title
+      record.title = nextTitle || data.title
       this.onChange()
     })
     webContents.on('did-start-loading', () => {
@@ -250,7 +251,7 @@ export class TabManager {
     void webContents
       .loadURL(`${rendererPageUrl('reader')}?theme=${this.getTheme()}`)
       .catch(() => undefined)
-    this.activate(record.id)
+    if (makeActive) this.activate(record.id)
     this.onChange()
     return record.id
   }
@@ -299,9 +300,7 @@ export class TabManager {
     return record.id
   }
 
-  getReaderDataByWebContents(
-    webContentsId: number
-  ): { path: string; title: string; bytes: Buffer } | null {
+  getReaderDataByWebContents(webContentsId: number): ReaderData | null {
     const record = this.tabs.find(
       (tab) => tab.kind === 'reader' && tab.view.webContents.id === webContentsId
     )
@@ -309,11 +308,23 @@ export class TabManager {
     return this.readerData.get(record.id) ?? null
   }
 
+  getActiveWebTab(): { url: string; webContents: WebContents } | null {
+    const record = this.activeRecord()
+    if (!record || record.kind !== 'web') return null
+    return { url: record.url, webContents: record.view.webContents }
+  }
+
   getUrls(): string[] {
     return this.tabs
       .filter((tab) => tab.kind === 'web')
       .map((tab) => tab.url)
       .filter((url) => url.length > 0)
+  }
+
+  getReaderTabs(): ReaderTabRef[] {
+    return this.tabs
+      .filter((tab) => tab.kind === 'reader')
+      .map((tab) => ({ path: tab.url, title: tab.title }))
   }
 
   sendToSettings(channel: string, payload: unknown): void {

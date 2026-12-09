@@ -37,10 +37,45 @@ export interface ReaderState {
   progress: ReaderProgress | null
 }
 
+export interface ReaderChapter {
+  title: string
+  html: string
+}
+
+export interface ReaderTabRef {
+  path: string
+  title: string
+}
+
 export interface ReaderData {
   path: string
   title: string
-  bytes: Uint8Array
+  author?: string
+  kind: 'text' | 'epub'
+  bytes?: Uint8Array
+  chapters?: ReaderChapter[]
+}
+
+export type FanqieFormat = 'txt' | 'epub' | 'both'
+
+export type FanqieDownloadPhase =
+  | 'idle'
+  | 'resolving'
+  | 'ready'
+  | 'downloading'
+  | 'parsing'
+  | 'done'
+  | 'error'
+
+export interface FanqieDownloadState {
+  phase: FanqieDownloadPhase
+  bookId: string
+  title: string
+  author: string
+  format: FanqieFormat
+  progress: number
+  message: string
+  error: string
 }
 
 export interface ReaderApi {
@@ -67,6 +102,10 @@ export interface AppState {
   audioOutputLabel: string
   audioSafeDeviceLabel: string
   audioOutputs: AudioOutput[]
+  fanqieDownload: FanqieDownloadState
+  fanqieDownloaderPath: string
+  fanqieSaveDir: string
+  fanqieFormat: FanqieFormat
   tabs: TabInfo[]
   activeTabId: number | null
   canGoBack: boolean
@@ -86,10 +125,15 @@ export interface AppConfig {
   startPageUrl: string
   restoreTabsOnLaunch: boolean
   audioSafeDeviceLabel: string
+  fanqieDownloaderPath: string
+  fanqieSaveDir: string
+  fanqieFormat: FanqieFormat
   tabs: string[]
+  readerTabs: ReaderTabRef[]
   readerFontSize: number
   readerLineHeight: number
   readerProgress: Record<string, ReaderProgress>
+  readerTitles: Record<string, string>
 }
 
 export interface RendererApi {
@@ -116,9 +160,16 @@ export interface RendererApi {
   reportAudioOutput(defaultLabel: string, outputs: AudioOutput[]): void
   setAudioMuted(value: boolean): Promise<void>
   setAudioSafeDevice(label: string): Promise<void>
+  fanqieResolve(): Promise<void>
+  fanqieStart(format: FanqieFormat): Promise<void>
+  fanqieCancel(): Promise<void>
+  fanqiePickDownloader(): Promise<boolean>
+  fanqiePickSaveDir(): Promise<boolean>
+  fanqieProbe(): Promise<{ ok: boolean; message: string }>
+  setFanqieFormat(format: FanqieFormat): Promise<void>
+  fanqieShowError(): Promise<void>
   setWindowBorder(value: boolean): Promise<void>
   startWindowDrag(): void
   endWindowDrag(): void
-  minimize(): Promise<void>
   closeWindow(): Promise<void>
 }
