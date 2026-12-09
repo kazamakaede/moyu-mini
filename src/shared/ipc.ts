@@ -29,6 +29,5 @@ export const IPC = {
   readerSetTypography: 'reader:set-typography',
   startWindowDrag: 'win:drag-start',
   endWindowDrag: 'win:drag-end',
-  minimize: 'win:minimize',
   close: 'win:close'
 } as const

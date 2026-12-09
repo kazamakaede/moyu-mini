@@ -119,6 +119,5 @@ export interface RendererApi {
   setWindowBorder(value: boolean): Promise<void>
   startWindowDrag(): void
   endWindowDrag(): void
-  minimize(): Promise<void>
   closeWindow(): Promise<void>
 }

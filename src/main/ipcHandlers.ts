@@ -214,9 +214,6 @@ export function registerIpc(deps: IpcDeps): void {
     })
   })
 
-  ipcMain.handle(IPC.minimize, () => {
-    controller.minimize()
-  })
   ipcMain.handle(IPC.close, () => {
     flushConfig()
     controller.hideToTray()

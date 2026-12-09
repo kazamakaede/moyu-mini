@@ -38,7 +38,6 @@ const api: RendererApi = {
   setAudioSafeDevice: (label: string) => ipcRenderer.invoke(IPC.audioSetSafeDevice, label),
   startWindowDrag: () => ipcRenderer.send(IPC.startWindowDrag),
   endWindowDrag: () => ipcRenderer.send(IPC.endWindowDrag),
-  minimize: () => ipcRenderer.invoke(IPC.minimize),
   closeWindow: () => ipcRenderer.invoke(IPC.close)
 }
 
