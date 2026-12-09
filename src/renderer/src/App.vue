@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { AppState } from '@shared/types'
 import TabStrip from './components/TabStrip.vue'
 import Toolbar from './components/Toolbar.vue'
+import FanqieDownloadPanel from './components/FanqieDownloadPanel.vue'
 
 const state = ref<AppState | null>(null)
 const api = window.api
@@ -89,5 +90,6 @@ onUnmounted(() => {
   <div v-if="state" class="app">
     <TabStrip :tabs="state.tabs" :active-id="state.activeTabId" />
     <Toolbar :state="state" />
+    <FanqieDownloadPanel :state="state" />
   </div>
 </template>

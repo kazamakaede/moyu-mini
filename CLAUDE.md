@@ -1,11 +1,11 @@
 # CLAUDE.md
 
-moyu-mini（摸鱼迷你窗）：Windows 11 上的透明隐身小窗浏览器。Electron + electron-vite + Vue 3 + TypeScript，仅支持 Windows。
+moyu-mini（摸鱼迷你窗）：Windows 11 上的透明隐身小窗浏览器，支持网页、番茄小说离线下载和本地 TXT/EPUB 阅读。Electron + electron-vite + Vue 3 + TypeScript，仅支持 Windows。
 
 ## 命令
 
 ```bash
-npm run dev        # 开发（electron-vite，渲染层 HMR）
+npm run dev        # 开发（electron-vite，渲染层 HMR；主进程改动会自动重启）
 npm run build      # 构建到 out/
 npm run typecheck  # tsc（node）+ vue-tsc（web）双端类型检查
 npm run dist       # 打包 NSIS 安装包 + portable 单文件到 dist/
@@ -17,20 +17,28 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 
 ## 目录
 
-- `src/main/` 主进程：`index.ts` 入口（单实例锁、广播 AppState）、`windowController.ts` 窗口/隐身/拖动、`tabManager.ts` 标签（WebContentsView）、`ipcHandlers.ts` 全部 IPC handler、`store.ts` 配置持久化、`stealthWatcher.ts` 光标轮询、`tray.ts` 托盘、`surface.ts` 窗口属性、`fanqieService.ts` 番茄 UA、`pageScripts.ts` 注入脚本、`readerService.ts` 文件读取、`media.ts` 暂停媒体脚本。
+- `src/main/` 主进程：`index.ts` 入口（单实例锁、广播 AppState、恢复阅读标签）、`windowController.ts` 窗口/隐身/圆角/显隐、`tabManager.ts` 标签（WebContentsView）、`ipcHandlers.ts` 全部 IPC handler、`store.ts` 配置持久化、`stealthWatcher.ts` 光标轮询、`tray.ts` 托盘、`surface.ts` 窗口属性、`fanqieService.ts` 番茄 UA、`pageScripts.ts` 注入脚本、`readerService.ts` 本地书籍读取、`audioService.ts` 耳机感知静音、`media.ts` 暂停媒体脚本。
+- `src/main/fanqie/` 番茄离线下载：`downloaderProcess.ts` 拉起/停止下载器、`downloaderApi.ts` HTTP 客户端、`bookResolver.ts` 当前书识别、`epubParser.ts` EPUB 解析与 TXT 派生、`downloadService.ts` 任务状态机与成品导出。
 - `src/preload/` 两套桥：`index.ts` 暴露 `window.api`（主窗口），`reader.ts` 暴露 `window.readerApi`（阅读器）。
-- `src/renderer/` 三个入口页面（electron.vite.config.ts 注册）：`index.html` 浏览器 chrome（TabStrip + Toolbar）、`start.html` 空白起始页、`reader.html` TXT 阅读器。
+- `src/renderer/` 四个入口页面（electron.vite.config.ts 注册）：`index.html` 浏览器 chrome（TabStrip + Toolbar + FanqieDownloadPanel）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器、`settings.html` 设置页。
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
 
 ## 架构要点
 
 - **窗口**：无边框 + 透明 + `skipTaskbar`（任务栏不显示，靠托盘唤回）；`hasShadow: false`（阴影会勾出矩形轮廓）；四角圆角用 `win.setShape()` 逐行矩形裁剪（`windowController.ts` 的 `roundedRectRects`），网页是原生视图只能这么裁。
+- **窗口拖动**：工具栏和标签栏空白处用 `-webkit-app-region: drag`；标签按钮、地址栏和图标是 `no-drag`。标签只负责点击，不再用 mousedown + 主进程轮询手动拖动，避免透明窗口下卡顿。标签栏用一个铺满的 `.drag-layer` 保证空白处可拖。
 - **隐身**：不 `hide()` 窗口——透明度归零 + `setIgnoreMouseEvents(true)`，避免系统窗口出现/消失动画；`StealthWatcher` 每 50ms 轮询光标，移出 100ms 触发，移回原矩形恢复，触发时先 `tabs.pauseMedia()`。隐身状态下 `isCursorInsideWindow` 恒 false，恢复走 `checkVanishHover`。
-- **标签**：每标签一个 `WebContentsView`（`partition: 'persist:moyu'`），只有活动标签 `addChildView` 到窗口，切换即换挂载；视图区域顶部留 `CHROME_HEIGHT`(76px)。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。
-- **窗口拖动**：不用 `-webkit-app-region`，TabStrip 用 mousedown 后调 `startWindowDrag`，主进程 16ms 轮询光标 + `setBounds` 移动；**每帧显式锁定 width/height**——只 `setPosition` 在非整数 DPI 下会把窗口逐帧放大。
-- **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条）。
+- **标签**：每标签一个 `WebContentsView`（`partition: 'persist:moyu'`），只有活动标签 `addChildView` 到窗口，切换即换挂载；视图区域顶部留 `CHROME_HEIGHT`(76px)。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。窗口关闭只隐藏到托盘；最小化按钮及其 IPC 已移除。
+- **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条、阅读标签最多 20 条、书名映射最多 300 条）。
 - **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。
-- **起始页与网页背景**：空 URL 的标签加载 `start.html`（深色空白页），主题经 query 传给页面；网页标签按正常浏览器显示自带背景，视图用主题色打底，避免加载首帧透出桌面。
+- **起始页与网页背景**：空 URL 的标签加载 `start.html`，主题经 query 传给页面；网页标签按正常浏览器显示自带背景，视图用主题色打底，避免加载首帧透出桌面。
+
+## 工具栏与标签栏
+
+- 工具栏分 `.toolbar-main`（后退/前进/刷新/地址栏，固定）和 `.toolbar-extra`（声音、番茄下载、快捷入口、设置、隐身、置顶），只有 extra 区横向滚动；滚动条隐藏，滚轮上下/触控板左右都转成横向滚动。
+- `.toolbar-extra` 必须保持 `-webkit-app-region: no-drag`，否则按钮间隙属于拖动区，滚轮收不到事件。
+- 标签栏 `.drag-layer` 铺满整条，标签和按钮在上层；`.spacer` 至少保留 36px 作为拖动区，标签多了只滚动标签容器。
+- 下载面板 `FanqieDownloadPanel.vue` 固定在顶部，状态来自 `AppState.fanqieDownload`；错误可点“详情”弹原生对话框看完整信息。
 
 ## 番茄小说 / B 站适配（pageScripts + fanqieService）
 
@@ -40,11 +48,24 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - `FANQIE_READER_FONT_SCRIPT`：阅读页注入右侧 A−/A+ 悬浮按钮和自定义字号滑杆（接管站点 `.font-setting-range`），字号存 `localStorage.muye_reader_font`。
 - `LOGIN_FIT_SCRIPT`：B 站登录弹窗按窗口尺寸 `transform: scale()` 等比缩放，防止小窗里按钮被裁。
 
-## 阅读器（TXT/MD/LOG）
+## 番茄离线阅读
 
-- 主进程读取文件（≤30MB），字节经 IPC 传给 reader 页；`decodeTxt` 先 UTF-8（fatal）再 GBK 兜底。
+- 用户需在设置里选择 `TomatoNovelDownloader.exe`；应用不打包、不自动下载这个第三方可执行文件。
+- `downloaderProcess.ts` 用随机空闲端口 + 随机密码把 exe 拉成 `--server`，密码只走 `TOMATO_WEB_PASSWORD` env；轮询 `/api/status` 就绪。下载器的 `save_path` 固定为 `userData/fanqie-cache`，`save_path` 是启动时快照，变更后需重启子进程。
+- 所有 HTTP 请求从主进程发（renderer 的 `file://` Origin 会被下载器拒绝），统一带 `x-tomato-password`。同一时刻只允许一个任务，429 时不要重复创建。
+- 任务完成不返回文件路径：用 `/api/library` 的 `rel_path` + `status.save_dir` 定位，失败时按下载器书名/原书名在缓存目录递归查找；下载器的库索引经常为空，必须有文件系统兜底。
+- 格式通过 `POST /api/config` 的 `novel_format` 设置；“两种都要”只下载 EPUB，再用 `epubParser` 派生 TXT。下载完成后把成品复制到 `fanqieSaveDir`，命名为 `preview.original_book_name`（页面原书名），并写入 `readerTitles` 映射，保证重新导入 EPUB 时也显示原书名。
+- `bookResolver` 从 `/page/{id}`、`__NEXT_DATA__`、DOM 和短链解析 book_id；识别失败时提示打开详情页，不猜书名。
+- 只支持公开可读内容，VIP/登录书会失败；EPUB 首版不渲染封面和插图。
+- 退出时 `before-quit` 先 `await fanqieDownload.shutdown()`（取消任务 + `taskkill /PID <pid> /T /F`），再放行窗口关闭；不要阻塞退出。
+
+## 阅读器（TXT/MD/LOG/EPUB）
+
+- 主进程 `readerService.readBookFile` 读取文件：TXT/MD/LOG 限 30MB，EPUB 限 80MB；TXT 字节以独立 `Uint8Array` 经 IPC 传给 reader 页，避免 Buffer 池化导致乱码。`decodeTxt` 先 UTF-8（fatal），再 GB18030、GBK 兜底。
+- `epubParser.parseEpub`：`container.xml → OPF manifest/spine → XHTML`，用 `jszip` + `linkedom` + `sanitize-html`；正文白名单保留段落/标题/粗斜体/引用/列表，去掉图片、链接、脚本和事件属性；章节标题从正文首个 `h1–h3` 提取并从 HTML 去掉，避免双标题。解析裸片段时必须套一层根容器，否则 `linkedom` 只保留第一个元素（曾导致派生 TXT 只剩每章第一段）。
 - `splitChapters` 正则识别「第N章/序章/楔子/Chapter N」等，无匹配则整篇一章；标题行 ≤80 字。
 - 阅读进度按文件路径存 `readerProgress`（章节 + 章节内滚动比例），滚动 500ms 防抖保存；字号/行距全局持久化（12–32px、1.2–2.4）。
+- `readerTabs` 保存本地阅读标签的路径和标题；启动时先恢复网页标签，再异步读取文件恢复阅读标签，文件缺失则跳过。`readerTitles` 保存下载成品的显示书名，重新导入时覆盖 EPUB 内部元数据标题。
 - 左右方向键/PageUp/PageDown 切章。
 
 ## 改代码时的约定
@@ -52,19 +73,21 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - 新增 IPC：`shared/ipc.ts` 加频道 → `preload/*.ts` 暴露方法 → `shared/types.ts` 补接口 → `main/ipcHandlers.ts` 注册 handler，四处同步。
 - 主进程不直接操作 DOM/窗口外观以外的东西；渲染层不直接读写文件，全走 IPC。
 - 打包配置在 `package.json` 的 `build` 字段，图标 `build/icon.ico`，产物名 `MOYU-MINI-<版本>-{setup,portable}.exe`。
-- 开发态可用 `__moyuDebug`（`globalThis`，仅非打包）在 DevTools 里访问 controller/tabs/watcher。
+- `jszip`、`linkedom`、`sanitize-html` 通过 `electron.vite.config.ts` 的 `externalizeDepsPlugin({ exclude: [...] })` 内联进主进程 bundle，不要把它们的 node_modules 加进 `build.files`。
+- 开发态可用 `__moyuDebug`（`globalThis`，仅非打包）在 DevTools 里访问 controller/tabs/audio/fanqieDownload/watcher。
 
 ## 分支与发布
 
 - `main`：稳定线，只接收发布合并，带 tag。
 - `dev`：集成分支，两人共同的集成点；始终保持可运行，没做完的功能不进 `dev`。
-- 子分支：按模块从 `dev` 切，如 `dev-tabs`、`dev-reader`、`dev-fanqie`、`dev-stealth`、`dev-packaging`（或 `feat/xxx`、`fix/xxx`）；短命，完成后 PR 回 `dev`，合并后删除。
+- 子分支：按模块从 `dev` 切，如 `feature/fanqie-offline`、`fix/xxx`；短命，完成后 PR 回 `dev`，合并后删除。
 - 不做按人划分的长期子分支，一律按模块/功能切短分支。
 - **PR 的 base 必须选 `dev`**，功能/修复分支不要合到 `main`；`main` 只接收阶段性的 `dev → main` 发布合并。
 - 合并前先把 `dev` 合进自己的子分支解决冲突（尤其是 `tabManager.ts`、`styles.css` 这类共用文件）。
-- 发布：`dev → main` 合并、打 tag（如 `v0.1.1`）、从 `main` 打包；紧急修复从 `main` 切 `fix/xxx`，修完同时合回 `main` 和 `dev`。
+- 发布：`dev → main` 合并、打 tag（如 `v0.1.3`）、从 `main` 打包；紧急修复从 `main` 切 `fix/xxx`，修完同时合回 `main` 和 `dev`。
 - 打包/升版本只在用户明确提出时进行；开发期代码可以提交并推送到远程功能分支。
 
 ## 里程碑
 
-- M0 骨架、M2 TXT 阅读器、M4 打包已完成；M1（快捷键、隐身延迟可调、UA 覆盖）与 M2 的 EPUB、M3 的 MC 独立小窗（koffi + user32 枚举窗口）未做。
+- M0 骨架、M2 本地阅读器（TXT/MD/LOG + EPUB 正文）、M4 打包已完成；番茄离线下载与阅读标签恢复随 v0.1.3 完成。
+- M1（标签拖拽排序、快捷键、隐身延迟可调、UA 覆盖）与 M3 的 MC 独立小窗（koffi + user32 枚举窗口）未做；EPUB 封面/插图、下载器内置分发也暂未做。

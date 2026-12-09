@@ -19,6 +19,7 @@ export const READER_FONT_MAX = 32
 export const READER_LINE_MIN = 1.2
 export const READER_LINE_MAX = 2.4
 export const READER_MAX_BYTES = 30 * 1024 * 1024
+export const READER_EPUB_MAX_BYTES = 80 * 1024 * 1024
 
 export const FANQIE_SHELF_URL = 'https://fanqienovel.com/bookshelf?force_mobile=0'
 

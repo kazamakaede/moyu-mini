@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { AppState, SearchEngine, Theme } from '@shared/types'
+import type { AppState, FanqieFormat, SearchEngine, Theme } from '@shared/types'
 import { SEARCH_ENGINES, isValidSearchTemplate } from '@shared/search'
 
 const api = window.api
@@ -44,6 +44,11 @@ const audioSelectionMissing = computed(
     !!audioSafeDevice.value &&
     !audioOutputs.value.some((output) => output.label === audioSafeDevice.value)
 )
+const fanqieDownloader = computed(() => state.value?.fanqieDownloaderPath ?? '')
+const fanqieSaveDir = computed(() => state.value?.fanqieSaveDir ?? '')
+const fanqieFormat = computed(() => state.value?.fanqieFormat ?? 'epub')
+const fanqieProbing = ref(false)
+const fanqieProbeState = ref<{ ok: boolean; message: string } | null>(null)
 
 function setTheme(theme: Theme): void {
   void api.setTheme(theme)
@@ -72,6 +77,29 @@ function toggleWindowBorder(event: Event): void {
 function setAudioSafeDevice(event: Event): void {
   if (typeof api.setAudioSafeDevice !== 'function') return
   void api.setAudioSafeDevice((event.target as HTMLSelectElement).value)
+}
+
+async function pickFanqieDownloader(): Promise<void> {
+  fanqieProbeState.value = null
+  await api.fanqiePickDownloader()
+}
+
+async function pickFanqieSaveDir(): Promise<void> {
+  fanqieProbeState.value = null
+  await api.fanqiePickSaveDir()
+}
+
+function setFanqieFormat(event: Event): void {
+  void api.setFanqieFormat((event.target as HTMLSelectElement).value as FanqieFormat)
+}
+
+async function probeFanqie(): Promise<void> {
+  fanqieProbing.value = true
+  try {
+    fanqieProbeState.value = await api.fanqieProbe()
+  } finally {
+    fanqieProbing.value = false
+  }
 }
 
 async function applySearch(): Promise<void> {
@@ -214,6 +242,40 @@ function onRestoreChange(event: Event): void {
       <p class="hint">
         当前默认输出：{{ audioOutputLabel || '未检测到' }}；{{ audioAllowed ? (audioMuted ? '已允许，当前静音' : '声音已开启') : '已自动静音' }}
       </p>
+    </section>
+
+    <section class="section">
+      <h2>番茄下载</h2>
+      <div class="row">
+        <span class="label">下载器</span>
+        <span class="path" :title="fanqieDownloader">{{ fanqieDownloader || '未选择' }}</span>
+        <button class="btn ghost" @click="pickFanqieDownloader">选择 exe</button>
+      </div>
+      <div class="row">
+        <span class="label">保存目录</span>
+        <span class="path" :title="fanqieSaveDir">{{ fanqieSaveDir || '默认（用户数据目录）' }}</span>
+        <button class="btn ghost" @click="pickFanqieSaveDir">选择目录</button>
+      </div>
+      <div class="row">
+        <span class="label">默认格式</span>
+        <select class="select" :value="fanqieFormat" @change="setFanqieFormat">
+          <option value="epub">EPUB</option>
+          <option value="txt">TXT</option>
+          <option value="both">两种都要</option>
+        </select>
+        <button
+          class="btn"
+          :disabled="!fanqieDownloader || fanqieProbing"
+          @click="probeFanqie"
+        >
+          {{ fanqieProbing ? '检测中…' : '检测下载器' }}
+        </button>
+      </div>
+      <p class="hint">
+        在番茄书籍页点工具栏的下载按钮。下载器缓存放在应用数据目录，保存目录只放最终书籍；退出应用时下载器会自动关闭。
+      </p>
+      <p v-if="fanqieProbeState?.ok" class="hint">{{ fanqieProbeState.message }}</p>
+      <p v-else-if="fanqieProbeState" class="error">{{ fanqieProbeState.message }}</p>
     </section>
 
     <section class="section">
