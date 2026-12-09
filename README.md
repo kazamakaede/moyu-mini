@@ -9,7 +9,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kazamakaede/moyu-mini"><img alt="GitHub stars" src="https://img.shields.io/github/stars/kazamakaede/moyu-mini?style=social" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-blue.svg" /></a>
   <img alt="Electron" src="https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white" />
   <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white" />
