@@ -1,19 +1,23 @@
 import { app, screen } from 'electron'
-import type { AppState, Rect } from '../shared/types'
+import type { AppState, ReaderTabRef, Rect } from '../shared/types'
 import { IPC } from '../shared/ipc'
 import { flushConfig, getConfig, initStore, updateConfig } from './store'
 import { WindowController } from './windowController'
 import { TabManager } from './tabManager'
 import { AudioController } from './audioService'
+import { FanqieDownloadService } from './fanqie/downloadService'
 import { StealthWatcher } from './stealthWatcher'
 import { registerIpc } from './ipcHandlers'
 import { createTray, destroyTray, isTrayCreated } from './tray'
 import { installFanqieUserAgent } from './fanqieService'
+import { readBookFile } from './readerService'
 
 let controller!: WindowController
 let tabs!: TabManager
 let audio!: AudioController
+let fanqieDownload!: FanqieDownloadService
 let watcher!: StealthWatcher
+let restoringReaderTabs = false
 
 function buildState(): AppState {
   const config = getConfig()
@@ -30,6 +34,10 @@ function buildState(): AppState {
     startPageUrl: config.startPageUrl,
     restoreTabsOnLaunch: config.restoreTabsOnLaunch,
     ...audio.getState(),
+    fanqieDownload: fanqieDownload.getState(),
+    fanqieDownloaderPath: config.fanqieDownloaderPath,
+    fanqieSaveDir: config.fanqieSaveDir,
+    fanqieFormat: config.fanqieFormat,
     tabs: tabs.list(),
     activeTabId: tabs.getActiveId(),
     canGoBack: tabs.canGoBack(),
@@ -40,10 +48,23 @@ function buildState(): AppState {
 function broadcast(): void {
   const win = controller.getWindow()
   if (!win || win.isDestroyed()) return
-  if (getConfig().restoreTabsOnLaunch) updateConfig({ tabs: tabs.getUrls() })
+  if (getConfig().restoreTabsOnLaunch && !restoringReaderTabs) {
+    updateConfig({ tabs: tabs.getUrls(), readerTabs: tabs.getReaderTabs() })
+  }
   const state = buildState()
   win.webContents.send(IPC.stateChanged, state)
   tabs.sendToSettings(IPC.stateChanged, state)
+}
+
+async function restoreReaderTabs(items: ReaderTabRef[]): Promise<void> {
+  for (const item of items) {
+    try {
+      const data = await readBookFile(item.path)
+      tabs.openReader({ ...data, title: item.title || data.title }, false)
+    } catch (error) {
+      console.warn('[reader] 无法恢复阅读标签', item.path, error)
+    }
+  }
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -73,9 +94,20 @@ if (!gotLock) {
     if (!win) return
 
     tabs = new TabManager(win, () => broadcast(), () => getConfig().theme)
+    fanqieDownload = new FanqieDownloadService(tabs, () => broadcast())
     audio = new AudioController(tabs, () => broadcast())
     const restore = config.restoreTabsOnLaunch && config.tabs.length > 0
+    const restoreReaders = config.restoreTabsOnLaunch ? config.readerTabs : []
+    restoringReaderTabs = restoreReaders.length > 0
     tabs.init(restore ? config.tabs : [''])
+    if (restoreReaders.length > 0) {
+      void restoreReaderTabs(restoreReaders).finally(() => {
+        restoringReaderTabs = false
+        broadcast()
+      })
+    } else {
+      restoringReaderTabs = false
+    }
 
     watcher = new StealthWatcher({
       controller,
@@ -91,6 +123,7 @@ if (!gotLock) {
       controller,
       tabs,
       audio,
+      fanqieDownload,
       buildState,
       onChange: () => broadcast()
     })
@@ -102,6 +135,7 @@ if (!gotLock) {
         controller,
         tabs,
         audio,
+        fanqieDownload,
         watcher,
         screen,
         getConfig,
@@ -110,11 +144,19 @@ if (!gotLock) {
     }
 
     screen.on('display-metrics-changed', () => controller.refresh())
-    app.on('before-quit', () => {
-      controller.allowQuit()
-      watcher.stop()
-      destroyTray()
-      flushConfig()
+    let quitting = false
+    app.on('before-quit', (event) => {
+      if (quitting) return
+      quitting = true
+      event.preventDefault()
+      void (async () => {
+        await fanqieDownload.shutdown().catch(() => undefined)
+        controller.allowQuit()
+        watcher.stop()
+        destroyTray()
+        flushConfig()
+        app.quit()
+      })()
     })
   })
 

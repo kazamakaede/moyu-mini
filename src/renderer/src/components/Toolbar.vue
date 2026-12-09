@@ -7,10 +7,49 @@ const props = defineProps<{ state: AppState }>()
 const api = window.api
 const address = ref('')
 const focused = ref(false)
+const extraEl = ref<HTMLElement | null>(null)
+
+function onWheel(event: WheelEvent): void {
+  const el = extraEl.value
+  if (!el || el.scrollWidth <= el.clientWidth) return
+  const delta =
+    Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  if (!delta) return
+  event.preventDefault()
+  el.scrollLeft += delta
+}
 
 const activeTab = computed(
   () => props.state.tabs.find((tab) => tab.id === props.state.activeTabId) ?? null
 )
+
+const fanqieActive = computed(() => {
+  const url = activeTab.value?.url
+  if (!url) return false
+  try {
+    return /(^|\.)fanqienovel\.com$/i.test(new URL(url).hostname)
+  } catch {
+    return false
+  }
+})
+
+const fanqieBusy = computed(
+  () =>
+    props.state.fanqieDownload.phase === 'downloading' ||
+    props.state.fanqieDownload.phase === 'parsing'
+)
+
+const fanqieTitle = computed(() => {
+  if (fanqieBusy.value) {
+    return `正在下载 ${props.state.fanqieDownload.progress}%`
+  }
+  return '下载当前番茄书'
+})
+
+function startFanqieDownload(): void {
+  if (fanqieBusy.value) return
+  void api.fanqieResolve()
+}
 
 watch(
   () => activeTab.value?.url,
@@ -113,23 +152,31 @@ function openBilibili(): void {
 
 <template>
   <div class="toolbar">
-    <button class="icon" title="后退" :disabled="!state.canGoBack" @click="api.back()">
-      ←
-    </button>
-    <button class="icon" title="前进" :disabled="!state.canGoForward" @click="api.forward()">
-      →
-    </button>
-    <button class="icon" title="刷新" @click="api.reload()">⟳</button>
-    <input
-      v-model="address"
-      class="address"
-      placeholder="输入网址或搜索内容，回车打开"
-      spellcheck="false"
-      :disabled="activeTab?.kind !== 'web'"
-      @focus="focused = true"
-      @blur="onBlur"
-      @keydown.enter="submit"
-    />
+    <div class="toolbar-main">
+      <button class="icon nav" title="后退" :disabled="!state.canGoBack" @click="api.back()">
+        ←
+      </button>
+      <button
+        class="icon nav"
+        title="前进"
+        :disabled="!state.canGoForward"
+        @click="api.forward()"
+      >
+        →
+      </button>
+      <button class="icon" title="刷新" @click="api.reload()">⟳</button>
+      <input
+        v-model="address"
+        class="address"
+        placeholder="输入网址或搜索内容，回车打开"
+        spellcheck="false"
+        :disabled="activeTab?.kind !== 'web'"
+        @focus="focused = true"
+        @blur="onBlur"
+        @keydown.enter="submit"
+      />
+    </div>
+    <div ref="extraEl" class="toolbar-extra" @wheel="onWheel">
     <button
       class="icon"
       :disabled="!state.audioAllowed"
@@ -156,6 +203,29 @@ function openBilibili(): void {
           <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
           <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
         </template>
+      </svg>
+    </button>
+    <button
+      v-if="fanqieActive"
+      class="icon"
+      :class="{ on: fanqieBusy }"
+      :title="fanqieTitle"
+      aria-label="下载当前番茄书"
+      @click="startFanqieDownload"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M12 3v12" />
+        <path d="M7 10l5 5 5-5" />
+        <path d="M5 21h14" />
       </svg>
     </button>
     <button
@@ -328,5 +398,6 @@ function openBilibili(): void {
         <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
       </svg>
     </button>
+    </div>
   </div>
 </template>

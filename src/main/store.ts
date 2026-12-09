@@ -1,7 +1,14 @@
 import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AppConfig, ReaderProgress, Rect, SearchEngine } from '../shared/types'
+import type {
+  AppConfig,
+  FanqieFormat,
+  ReaderProgress,
+  ReaderTabRef,
+  Rect,
+  SearchEngine
+} from '../shared/types'
 import { isValidSearchTemplate, isValidStartPageUrl } from '../shared/search'
 import { normalizeAudioLabel } from '../shared/audio'
 import {
@@ -26,10 +33,15 @@ const DEFAULT_CONFIG: AppConfig = {
   startPageUrl: '',
   restoreTabsOnLaunch: true,
   audioSafeDeviceLabel: '',
+  fanqieDownloaderPath: '',
+  fanqieSaveDir: '',
+  fanqieFormat: 'epub',
   tabs: [],
+  readerTabs: [],
   readerFontSize: 18,
   readerLineHeight: 1.8,
-  readerProgress: {}
+  readerProgress: {},
+  readerTitles: {}
 }
 
 let config: AppConfig = { ...DEFAULT_CONFIG }
@@ -67,6 +79,32 @@ function sanitizeProgress(value: unknown): Record<string, ReaderProgress> {
   return out
 }
 
+function sanitizeReaderTitles(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: Record<string, string> = {}
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>).slice(0, 300)) {
+    if (typeof raw !== 'string') continue
+    const title = raw.trim().slice(0, 200)
+    if (!key || !title) continue
+    out[key.slice(0, 2048)] = title
+  }
+  return out
+}
+
+function sanitizeReaderTabs(value: unknown): ReaderTabRef[] {
+  if (!Array.isArray(value)) return []
+  const out: ReaderTabRef[] = []
+  for (const item of value.slice(0, 20)) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as { path?: unknown; title?: unknown }
+    const path = typeof raw.path === 'string' ? raw.path.trim().slice(0, 2048) : ''
+    if (!path) continue
+    const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 200) : ''
+    out.push({ path, title })
+  }
+  return out
+}
+
 export function sanitizeSearchEngine(value: unknown): SearchEngine {
   return value === 'google' || value === 'custom' ? value : 'bing'
 }
@@ -85,6 +123,14 @@ export function sanitizeStartPageUrl(value: unknown): string {
   if (typeof value !== 'string') return ''
   const text = value.trim().slice(0, 2048)
   return text && isValidStartPageUrl(text) ? text : ''
+}
+
+export function sanitizePath(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, 2048) : ''
+}
+
+export function sanitizeFanqieFormat(value: unknown): FanqieFormat {
+  return value === 'txt' || value === 'both' ? value : 'epub'
 }
 
 function sanitize(raw: unknown): AppConfig {
@@ -108,18 +154,23 @@ function sanitize(raw: unknown): AppConfig {
       typeof data.audioSafeDeviceLabel === 'string'
         ? normalizeAudioLabel(data.audioSafeDeviceLabel).slice(0, 200)
         : '',
+    fanqieDownloaderPath: sanitizePath(data.fanqieDownloaderPath),
+    fanqieSaveDir: sanitizePath(data.fanqieSaveDir),
+    fanqieFormat: sanitizeFanqieFormat(data.fanqieFormat),
     tabs: Array.isArray(data.tabs)
       ? data.tabs
           .filter((item): item is string => typeof item === 'string' && /^https?:\/\//i.test(item))
           .slice(0, 20)
       : [],
+    readerTabs: sanitizeReaderTabs(data.readerTabs),
     readerFontSize: Number.isFinite(fontSize)
       ? clamp(fontSize, READER_FONT_MIN, READER_FONT_MAX)
       : 18,
     readerLineHeight: Number.isFinite(lineHeight)
       ? clamp(lineHeight, READER_LINE_MIN, READER_LINE_MAX)
       : 1.8,
-    readerProgress: sanitizeProgress(data.readerProgress)
+    readerProgress: sanitizeProgress(data.readerProgress),
+    readerTitles: sanitizeReaderTitles(data.readerTitles)
   }
 }
 

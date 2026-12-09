@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ReaderProgress } from '@shared/types'
-import { decodeTxt, splitChapters, type Chapter } from './txt'
+import { decodeTxt, splitChapters } from './txt'
+
+interface DisplayChapter {
+  title: string
+  text?: string
+  html?: string
+}
 
 const status = ref<'loading' | 'error' | 'ready'>('loading')
 const errorText = ref('')
 const bookPath = ref('')
 const bookTitle = ref('')
-const chapters = ref<Chapter[]>([])
+const bookKind = ref<'text' | 'epub'>('text')
+const chapters = ref<DisplayChapter[]>([])
 const chapterIndex = ref(0)
 const fontSize = ref(18)
 const lineHeight = ref(1.8)
@@ -110,9 +117,21 @@ onMounted(async () => {
       return
     }
     bookPath.value = data.path
-    bookTitle.value = data.title
+    bookTitle.value = data.author ? `${data.title} · ${data.author}` : data.title
+    bookKind.value = data.kind
     document.title = data.title
-    chapters.value = splitChapters(decodeTxt(data.bytes))
+    if (data.kind === 'epub') {
+      chapters.value = (data.chapters ?? []).map((chapter) => ({
+        title: chapter.title,
+        html: chapter.html
+      }))
+    } else {
+      chapters.value = splitChapters(decodeTxt(data.bytes ?? new Uint8Array())).map((chapter) => ({
+        title: chapter.title,
+        text: chapter.content
+      }))
+    }
+    if (chapters.value.length === 0) throw new Error('没有找到可读章节')
     const state = await window.readerApi.getState(data.path)
     fontSize.value = state.fontSize
     lineHeight.value = state.lineHeight
@@ -172,7 +191,12 @@ onBeforeUnmount(() => {
     <main v-if="status === 'ready'" ref="contentEl" class="content" @scroll.passive="onScroll">
       <article class="paper" :style="{ fontSize: `${fontSize}px`, lineHeight }">
         <h1>{{ currentChapter?.title }}</h1>
-        <div class="text">{{ currentChapter?.content }}</div>
+        <div
+          v-if="bookKind === 'epub' && currentChapter?.html"
+          class="text epub"
+          v-html="currentChapter.html"
+        ></div>
+        <div v-else class="text">{{ currentChapter?.text }}</div>
       </article>
     </main>
     <div v-else class="state">
@@ -311,6 +335,47 @@ select {
 .text {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.text.epub {
+  white-space: normal;
+}
+
+.text.epub :deep(p),
+.text.epub :deep(div) {
+  margin: 0 0 0.9em;
+}
+
+.text.epub :deep(h1),
+.text.epub :deep(h2),
+.text.epub :deep(h3),
+.text.epub :deep(h4) {
+  margin: 1.2em 0 0.6em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.text.epub :deep(blockquote) {
+  margin: 1em 0;
+  padding-left: 0.9em;
+  border-left: 2px solid var(--reader-border);
+  color: var(--reader-muted);
+}
+
+.text.epub :deep(ul),
+.text.epub :deep(ol) {
+  margin: 0.6em 0;
+  padding-left: 1.6em;
+}
+
+.text.epub :deep(li) {
+  margin: 0.25em 0;
+}
+
+.text.epub :deep(hr) {
+  border: 0;
+  border-top: 1px solid var(--reader-border);
+  margin: 1.5em 0;
 }
 
 .state {
