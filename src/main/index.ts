@@ -104,7 +104,9 @@ if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (controller) controller.reveal()
+    if (!controller) return
+    if (watcher) watcher.disarm()
+    controller.reveal()
   })
 
   void app.whenReady().then(() => {
@@ -189,7 +191,10 @@ if (!gotLock) {
       onChange: () => broadcast()
     })
 
-    createTray(() => controller.reveal())
+    createTray(() => {
+      watcher.disarm()
+      controller.reveal()
+    })
 
     if (!app.isPackaged) {
       ;(globalThis as Record<string, unknown>).__moyuDebug = {

@@ -33,6 +33,7 @@ interface TabRecord {
 export class TabManager {
   private tabs: TabRecord[] = []
   private activeId: number | null = null
+  private shownTabs = new Set<number>()
   private nextId = 1
   private readonly readerData = new Map<number, ReaderData>()
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
@@ -80,6 +81,8 @@ export class TabManager {
     }
     const webContents = view.webContents
     webContents.setAudioMuted(this.audioMuted)
+    // 首次显示前不要节流：被覆盖的视图也要真正画出内容，切换时才不会先白一下。
+    webContents.setBackgroundThrottling(false)
     webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) this.create(url)
       return { action: 'deny' }
@@ -116,6 +119,10 @@ export class TabManager {
       void webContents.executeJavaScript(LIMESTART_FIT_SCRIPT).catch(() => undefined)
     })
     this.tabs.push(record)
+    // 所有标签视图从创建起就挂在窗口最底层，激活时再移到最上层。
+    // 一直被合成器持有的话，首次切换不需要重新建立合成面，不会闪白。
+    this.layout()
+    if (this.win && !this.win.isDestroyed()) this.win.contentView.addChildView(view, 0)
     if (url) this.navigateUrl(record, url)
     else {
       void webContents
@@ -235,6 +242,7 @@ export class TabManager {
     }
     this.readerData.set(record.id, data)
     const webContents = view.webContents
+    webContents.setBackgroundThrottling(false)
     webContents.on('page-title-updated', (_event, nextTitle) => {
       record.title = nextTitle || data.title
       this.onChange()
@@ -248,6 +256,8 @@ export class TabManager {
       this.onChange()
     })
     this.tabs.push(record)
+    this.layout()
+    if (this.win && !this.win.isDestroyed()) this.win.contentView.addChildView(view, 0)
     void webContents
       .loadURL(`${rendererPageUrl('reader')}?theme=${this.getTheme()}`)
       .catch(() => undefined)
@@ -279,6 +289,7 @@ export class TabManager {
       kind: 'settings'
     }
     const webContents = view.webContents
+    webContents.setBackgroundThrottling(false)
     webContents.on('page-title-updated', (_event, title) => {
       record.title = title || '设置'
       this.onChange()
@@ -292,6 +303,8 @@ export class TabManager {
       this.onChange()
     })
     this.tabs.push(record)
+    this.layout()
+    if (this.win && !this.win.isDestroyed()) this.win.contentView.addChildView(view, 0)
     void webContents
       .loadURL(`${rendererPageUrl('settings')}?theme=${this.getTheme()}`)
       .catch(() => undefined)
@@ -390,40 +403,37 @@ export class TabManager {
   private attachActive(): void {
     if (!this.win || this.win.isDestroyed()) return
     const active = this.activeRecord()
-    for (const tab of this.tabs) {
-      if (tab !== active) {
-        try {
-          this.win.contentView.removeChildView(tab.view)
-        } catch {
-          /* 未挂载 */
-        }
+    if (!active) return
+    // 视图从创建起就挂在窗口里；切换只把它移到最上层，不摘挂其它视图，
+    // 这样每个标签的合成面一直存在，首次切换也不会闪白。
+    this.win.contentView.addChildView(active.view)
+    if (!this.shownTabs.has(active.id)) {
+      this.shownTabs.add(active.id)
+      try {
+        active.view.webContents.setBackgroundThrottling(true)
+      } catch {
+        /* 页面已销毁 */
       }
     }
-    if (!active) return
-    try {
-      this.win.contentView.removeChildView(active.view)
-    } catch {
-      /* 未挂载 */
-    }
-    this.win.contentView.addChildView(active.view)
     this.layout()
   }
 
   private layout(): void {
-    const active = this.activeRecord()
-    if (!active || !this.win || this.win.isDestroyed()) return
+    if (!this.win || this.win.isDestroyed()) return
     const [width, height] = this.win.getContentSize()
     if (width <= 0 || height <= CHROME_HEIGHT) {
       this.scheduleLayoutRetry()
       return
     }
     this.layoutAttempts = 0
-    active.view.setBounds({
+    const bounds = {
       x: 0,
       y: CHROME_HEIGHT,
       width,
       height: Math.max(0, height - CHROME_HEIGHT)
-    })
+    }
+    // 所有视图保持同一尺寸，隐藏/被覆盖的标签也在后台按最终尺寸绘制。
+    for (const tab of this.tabs) tab.view.setBounds(bounds)
   }
 
   /** 跨显示器移动后 DPI 可能变化，停下再把活动视图按新窗口重设一次 */
