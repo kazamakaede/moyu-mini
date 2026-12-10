@@ -32,6 +32,7 @@ export const IPC = {
   fanqieSetFormat: 'fanqie:set-format',
   fanqieShowError: 'fanqie:show-error',
   readerGetData: 'reader:get-data',
+  readerDataChanged: 'reader:data-changed',
   readerGetState: 'reader:get-state',
   readerSaveProgress: 'reader:save-progress',
   readerSetTypography: 'reader:set-typography',

@@ -47,6 +47,11 @@ export interface ReaderTabRef {
   title: string
 }
 
+export interface ActiveTabRef {
+  kind: 'web' | 'reader'
+  key: string
+}
+
 export interface ReaderData {
   path: string
   title: string
@@ -54,6 +59,8 @@ export interface ReaderData {
   kind: 'text' | 'epub'
   bytes?: Uint8Array
   chapters?: ReaderChapter[]
+  /** 阅读标签已创建但文件仍在解析，页面先显示加载状态。 */
+  pending?: boolean
 }
 
 export type FanqieFormat = 'txt' | 'epub' | 'both'
@@ -83,6 +90,7 @@ export interface ReaderApi {
   getState(path: string): Promise<ReaderState>
   saveProgress(path: string, progress: ReaderProgress): Promise<void>
   setTypography(fontSize: number, lineHeight: number): Promise<void>
+  onDataChanged(callback: () => void): () => void
 }
 
 export interface AppState {
@@ -114,6 +122,7 @@ export interface AppState {
 
 export interface AppConfig {
   windowBounds: Rect | null
+  windowBoundsPhysical: Rect | null
   opacity: number
   alwaysOnTop: boolean
   stealthEnabled: boolean
@@ -130,6 +139,7 @@ export interface AppConfig {
   fanqieFormat: FanqieFormat
   tabs: string[]
   readerTabs: ReaderTabRef[]
+  activeTab: ActiveTabRef | null
   readerFontSize: number
   readerLineHeight: number
   readerProgress: Record<string, ReaderProgress>
