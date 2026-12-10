@@ -82,9 +82,15 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - `dev`：集成分支，两人共同的集成点；始终保持可运行，没做完的功能不进 `dev`。
 - 子分支：按模块从 `dev` 切，如 `feature/fanqie-offline`、`fix/xxx`；短命，完成后 PR 回 `dev`，合并后删除。
 - 不做按人划分的长期子分支，一律按模块/功能切短分支。
-- **PR 的 base 必须选 `dev`**，功能/修复分支不要合到 `main`；`main` 只接收阶段性的 `dev → main` 发布合并。
+- **功能/修复 PR 的 base 选 `dev`**；发布 PR 是 `dev → main`（base `main`），`main` 不直接接收功能分支。
 - 合并前先把 `dev` 合进自己的子分支解决冲突（尤其是 `tabManager.ts`、`styles.css` 这类共用文件）。
-- 发布：`dev → main` 合并、打 tag（如 `v0.1.4`）、从 `main` 打包；紧急修复从 `main` 切 `fix/xxx`，修完同时合回 `main` 和 `dev`。
+- **发布流程（0.1.2 流程）**：
+  1. 开 `dev → main` 的 PR 并合并；**必须用 Create a merge commit**，不要 squash/rebase，否则 `dev` 的提交不在 `main` 历史里，后面无法快进；
+  2. 在 `main` 上提交 `Bump version to x.y.z`（package.json / lock、README、CLAUDE），在该提交上打 tag `vx.y.z`，从 `main` 打包；
+  3. `git checkout dev && git merge --ff-only main`，把 `dev` 快进到发布提交；
+  4. 新功能/修复分支从快进后的 `dev` 切。
+- **发布期间冻结 `dev`**：从发布 PR 合并到 `dev` 快进完成之间不要再提交，否则 `git merge --ff-only main` 会失败，只能把 `main` 合回 `dev`。
+- **发布后不要把 `main` 合回 `dev`**（会产生回合并/交叉历史），`dev` 只能快进到 `main`。紧急修复从 `main` 切 `fix/xxx`，修完合回 `main`；若 `dev` 上有未发布提交无法快进，再把 `main` 合并进 `dev`。
 - 打包/升版本只在用户明确提出时进行；开发期代码可以提交并推送到远程功能分支。
 
 ## 里程碑
