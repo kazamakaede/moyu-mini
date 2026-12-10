@@ -127,8 +127,8 @@ EPUB 解析使用 `jszip`、`linkedom` 和 `sanitize-html`；它们在 `electron
 - `main`：稳定线，只接收发布合并，带 tag。
 - `dev`：集成分支，保持可运行，没做完的功能不进 `dev`。
 - `feature/*`、`fix/*`：按模块从 `dev` 切出的短分支，完成后 PR 回 `dev`，合并后删除。
-- PR 的 base 选 `dev`；`main` 只接收阶段性的 `dev → main` 发布合并。
-- 发布时从 `main` 打包，tag 形如 `v0.1.4`。
+- 发布：先合并 `dev → main`，在 `main` 上提交版本号并打 tag，再从 `main` 打包；最后把 `dev` 快进到 `main`，新分支从快进后的 `dev` 切。
+- 功能/修复 PR 的 base 选 `dev`；发布 PR 是 `dev → main`。发布后不要把 `main` 合回 `dev`。
 
 ## 里程碑
 
