@@ -34,6 +34,9 @@ export class TabManager {
   private tabs: TabRecord[] = []
   private activeId: number | null = null
   private attachedId: number | null = null
+  private prewarmId: number | null = null
+  private paintedTabs = new Set<number>()
+  private attachToken = 0
   private nextId = 1
   private readonly readerData = new Map<number, ReaderData>()
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
@@ -133,6 +136,12 @@ export class TabManager {
     if (index === -1) return
     const [record] = this.tabs.splice(index, 1)
     this.readerData.delete(record.id)
+    this.paintedTabs.delete(record.id)
+    if (this.attachedId === record.id) this.attachedId = null
+    if (this.prewarmId === record.id) {
+      this.prewarmId = null
+      this.attachToken += 1
+    }
     if (this.win && !this.win.isDestroyed()) {
       try {
         this.win.contentView.removeChildView(record.view)
@@ -392,32 +401,78 @@ export class TabManager {
     if (!this.win || this.win.isDestroyed()) return
     const active = this.activeRecord()
     if (!active) {
-      for (const tab of this.tabs) {
-        try {
-          this.win.contentView.removeChildView(tab.view)
-        } catch {
-          /* 未挂载 */
-        }
-      }
+      this.attachToken += 1
+      this.prewarmId = null
+      this.removeOtherViews(null)
       this.attachedId = null
       return
     }
-    // 先按当前窗口尺寸布局，再挂载：首次激活的视图不会以默认尺寸短暂绘制。
-    this.layout()
-    // 先把新视图挂到最上层，再移除旧视图，避免切换瞬间窗口里没有内容。
-    if (this.attachedId !== active.id) {
-      this.win.contentView.addChildView(active.view)
-      this.attachedId = active.id
+
+    // 目标标签已经在显示：取消未完成的预热，清掉多余视图即可。
+    if (this.attachedId === active.id) {
+      this.attachToken += 1
+      this.prewarmId = null
+      this.removeOtherViews(active.id)
+      this.layout()
+      return
     }
+
+    // 同一个标签的预热还没结束，等它自己完成，避免重复挂载。
+    if (this.prewarmId === active.id) return
+
+    const token = ++this.attachToken
+    this.prewarmId = null
+    this.layout()
+    const hasCurrent = this.attachedId !== null
+
+    // 首次显示：先放到当前视图下面，等它真正画出两帧，再移除旧视图。
+    if (hasCurrent && !this.paintedTabs.has(active.id)) {
+      this.win.contentView.addChildView(active.view, 0)
+      this.prewarmId = active.id
+      const wc = active.view.webContents
+      wc.setBackgroundThrottling(false)
+      const painted = wc
+        .executeJavaScript(
+          'new Promise((resolve) => { let n = 0; const f = () => { if (++n >= 2) resolve(true); else requestAnimationFrame(f) }; requestAnimationFrame(f) })'
+        )
+        .catch(
+          () => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 120))
+        )
+      const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 120))
+      void Promise.race([painted, timeout]).then(() => {
+        try {
+          wc.setBackgroundThrottling(true)
+        } catch {
+          /* 页面已销毁 */
+        }
+        if (token !== this.attachToken || !this.win || this.win.isDestroyed()) return
+        this.prewarmId = null
+        this.removeOtherViews(active.id)
+        this.attachedId = active.id
+        this.paintedTabs.add(active.id)
+        this.layout()
+      })
+      return
+    }
+
+    // 没有旧视图，或这个标签已经画过：直接切换。
+    this.win.contentView.addChildView(active.view)
+    this.removeOtherViews(active.id)
+    this.attachedId = active.id
+    this.paintedTabs.add(active.id)
+    this.layout()
+  }
+
+  private removeOtherViews(keepId: number | null): void {
+    if (!this.win || this.win.isDestroyed()) return
     for (const tab of this.tabs) {
-      if (tab.id === active.id) continue
+      if (tab.id === keepId) continue
       try {
         this.win.contentView.removeChildView(tab.view)
       } catch {
         /* 未挂载 */
       }
     }
-    this.layout()
   }
 
   private layout(): void {
