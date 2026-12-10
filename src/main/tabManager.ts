@@ -33,6 +33,7 @@ interface TabRecord {
 export class TabManager {
   private tabs: TabRecord[] = []
   private activeId: number | null = null
+  private attachedId: number | null = null
   private nextId = 1
   private readonly readerData = new Map<number, ReaderData>()
   private layoutRetry: ReturnType<typeof setTimeout> | null = null
@@ -390,22 +391,32 @@ export class TabManager {
   private attachActive(): void {
     if (!this.win || this.win.isDestroyed()) return
     const active = this.activeRecord()
-    for (const tab of this.tabs) {
-      if (tab !== active) {
+    if (!active) {
+      for (const tab of this.tabs) {
         try {
           this.win.contentView.removeChildView(tab.view)
         } catch {
           /* 未挂载 */
         }
       }
+      this.attachedId = null
+      return
     }
-    if (!active) return
-    try {
-      this.win.contentView.removeChildView(active.view)
-    } catch {
-      /* 未挂载 */
+    // 先按当前窗口尺寸布局，再挂载：首次激活的视图不会以默认尺寸短暂绘制。
+    this.layout()
+    // 先把新视图挂到最上层，再移除旧视图，避免切换瞬间窗口里没有内容。
+    if (this.attachedId !== active.id) {
+      this.win.contentView.addChildView(active.view)
+      this.attachedId = active.id
     }
-    this.win.contentView.addChildView(active.view)
+    for (const tab of this.tabs) {
+      if (tab.id === active.id) continue
+      try {
+        this.win.contentView.removeChildView(tab.view)
+      } catch {
+        /* 未挂载 */
+      }
+    }
     this.layout()
   }
 
