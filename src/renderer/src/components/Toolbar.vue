@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AppState } from '@shared/types'
+import { smoothScrollBy } from '../utils/smoothScroll'
 
 const props = defineProps<{ state: AppState }>()
 
@@ -16,7 +17,7 @@ function onWheel(event: WheelEvent): void {
     Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
   if (!delta) return
   event.preventDefault()
-  el.scrollLeft += delta
+  smoothScrollBy(el, delta)
 }
 
 const activeTab = computed(

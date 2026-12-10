@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { nextTick, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import type { TabInfo } from '@shared/types'
+import { cancelSmoothScroll, smoothScrollBy } from '../utils/smoothScroll'
 
 const props = defineProps<{ tabs: TabInfo[]; activeId: number | null }>()
+
+const tabsEl = ref<HTMLElement | null>(null)
 
 watch(
   () => props.activeId,
   async () => {
     await nextTick()
-    document.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const container = tabsEl.value
+    const active = container?.querySelector<HTMLElement>('.tab.active')
+    if (!container || !active) return
+    cancelSmoothScroll(container)
+    const view = container.getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    if (tab.left < view.left) smoothScrollBy(container, tab.left - view.left)
+    else if (tab.right > view.right) smoothScrollBy(container, tab.right - view.right)
   }
 )
 
@@ -23,7 +33,7 @@ function onTabsWheel(event: Event): void {
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
   if (delta === 0 || el.scrollWidth <= el.clientWidth) return
   e.preventDefault()
-  el.scrollLeft += delta
+  smoothScrollBy(el, delta)
 }
 
 function closeTab(id: number): void {
@@ -42,7 +52,7 @@ function closeWindow(): void {
 <template>
   <div class="tabstrip">
     <div class="drag-layer"></div>
-    <div class="tabs" @wheel="onTabsWheel">
+    <div ref="tabsEl" class="tabs" @wheel="onTabsWheel">
       <button
         v-for="tab in tabs"
         :key="tab.id"

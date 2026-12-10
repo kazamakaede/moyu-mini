@@ -1,5 +1,5 @@
 import { app, screen } from 'electron'
-import type { AppState, ReaderTabRef, Rect } from '../shared/types'
+import type { AppState, ReaderData, ReaderTabRef, Rect } from '../shared/types'
 import { IPC } from '../shared/ipc'
 import { flushConfig, getConfig, initStore, updateConfig } from './store'
 import { WindowController } from './windowController'
@@ -11,6 +11,7 @@ import { registerIpc } from './ipcHandlers'
 import { createTray, destroyTray, isTrayCreated } from './tray'
 import { installFanqieUserAgent } from './fanqieService'
 import { readBookFile } from './readerService'
+import { dipRectToPhysical } from './nativeWindow'
 
 let controller!: WindowController
 let tabs!: TabManager
@@ -49,20 +50,50 @@ function broadcast(): void {
   const win = controller.getWindow()
   if (!win || win.isDestroyed()) return
   if (getConfig().restoreTabsOnLaunch && !restoringReaderTabs) {
-    updateConfig({ tabs: tabs.getUrls(), readerTabs: tabs.getReaderTabs() })
+    updateConfig({
+      tabs: tabs.getUrls(),
+      readerTabs: tabs.getReaderTabs(),
+      activeTab: tabs.getActiveRef()
+    })
   }
   const state = buildState()
   win.webContents.send(IPC.stateChanged, state)
   tabs.sendToSettings(IPC.stateChanged, state)
 }
 
-async function restoreReaderTabs(items: ReaderTabRef[]): Promise<void> {
-  for (const item of items) {
+function readerKind(path: string): 'text' | 'epub' {
+  return /\.epub$/i.test(path) ? 'epub' : 'text'
+}
+
+function pendingReaderData(item: ReaderTabRef): ReaderData {
+  return {
+    path: item.path,
+    title: item.title || '本地小说',
+    kind: readerKind(item.path),
+    chapters: [],
+    bytes: new Uint8Array(),
+    pending: true
+  }
+}
+
+async function restoreReaderTabs(items: ReaderTabRef[], activePath?: string): Promise<void> {
+  const ordered = activePath
+    ? [...items].sort((a, b) => (a.path === activePath ? -1 : b.path === activePath ? 1 : 0))
+    : items
+  for (const item of ordered) {
     try {
       const data = await readBookFile(item.path)
-      tabs.openReader({ ...data, title: item.title || data.title }, false)
+      const next = { ...data, title: item.title || data.title }
+      if (!tabs.updateReaderData(item.path, next)) tabs.openReader(next, false)
     } catch (error) {
       console.warn('[reader] 无法恢复阅读标签', item.path, error)
+      tabs.updateReaderData(item.path, {
+        path: item.path,
+        title: item.title || '本地小说',
+        kind: readerKind(item.path),
+        chapters: [{ title: '无法打开', html: '<p>文件缺失或解析失败。</p>' }],
+        pending: false
+      })
     }
   }
 }
@@ -83,12 +114,16 @@ if (!gotLock) {
 
     controller = new WindowController({
       onStateChange: () => broadcast(),
-      onBoundsChange: (bounds: Rect) => updateConfig({ windowBounds: bounds }),
+      onBoundsChange: (bounds: Rect) => updateConfig({ windowBoundsPhysical: bounds }),
       getOpacity: () => getConfig().opacity,
       getAlwaysOnTop: () => getConfig().alwaysOnTop,
       getWindowBorder: () => getConfig().windowBorderEnabled
     })
-    controller.create(config.windowBounds)
+    // 旧配置只有 DIP 尺寸，迁移一次；之后一律保存物理像素矩形。
+    const savedPhysical =
+      config.windowBoundsPhysical ??
+      (config.windowBounds ? dipRectToPhysical(config.windowBounds) : null)
+    const ready = controller.create(savedPhysical)
 
     const win = controller.getWindow()
     if (!win) return
@@ -96,18 +131,44 @@ if (!gotLock) {
     tabs = new TabManager(win, () => broadcast(), () => getConfig().theme)
     fanqieDownload = new FanqieDownloadService(tabs, () => broadcast())
     audio = new AudioController(tabs, () => broadcast())
-    const restore = config.restoreTabsOnLaunch && config.tabs.length > 0
-    const restoreReaders = config.restoreTabsOnLaunch ? config.readerTabs : []
-    restoringReaderTabs = restoreReaders.length > 0
-    tabs.init(restore ? config.tabs : [''])
-    if (restoreReaders.length > 0) {
-      void restoreReaderTabs(restoreReaders).finally(() => {
+    // 标签必须等窗口尺寸应用完再初始化：SetWindowPos 与 WebContentsView 的
+    // 创建/加载同时发生会触发 Chromium 偶发原生崩溃。
+    void ready.then(() => {
+      if (win.isDestroyed()) return
+      const restore = config.restoreTabsOnLaunch
+      const restoreReaders = restore ? config.readerTabs : []
+      const savedActive = restore ? config.activeTab : null
+      const activeReader =
+        savedActive?.kind === 'reader'
+          ? (restoreReaders.find((item) => item.path === savedActive.key) ?? null)
+          : null
+
+      restoringReaderTabs = restoreReaders.length > 0
+      // 目标是阅读器时先不激活网页标签，避免启动时先闪一下网页。
+      tabs.init(restore ? config.tabs : [], !activeReader)
+
+      if (activeReader) {
+        // 先用占位阅读标签把窗口显示出来，EPUB 解析完成后再填充内容。
+        tabs.openReader(pendingReaderData(activeReader), true)
+      } else {
+        if (savedActive) tabs.activateRef(savedActive)
+        if (tabs.list().length === 0) tabs.create('')
+      }
+      controller.refresh()
+
+      if (restoreReaders.length > 0) {
+        void restoreReaderTabs(restoreReaders, activeReader?.path).finally(() => {
+          restoringReaderTabs = false
+          if (savedActive) tabs.activateRef(savedActive)
+          if (tabs.list().length === 0) tabs.create('')
+          broadcast()
+        })
+      } else {
         restoringReaderTabs = false
+        if (tabs.list().length === 0) tabs.create('')
         broadcast()
-      })
-    } else {
-      restoringReaderTabs = false
-    }
+      }
+    })
 
     watcher = new StealthWatcher({
       controller,
@@ -151,6 +212,7 @@ if (!gotLock) {
       event.preventDefault()
       void (async () => {
         await fanqieDownload.shutdown().catch(() => undefined)
+        controller.persistBounds()
         controller.allowQuit()
         watcher.stop()
         destroyTray()
