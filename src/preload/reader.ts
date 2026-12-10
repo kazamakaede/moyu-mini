@@ -9,7 +9,12 @@ const api: ReaderApi = {
   saveProgress: (path: string, progress: ReaderProgress) =>
     ipcRenderer.invoke(IPC.readerSaveProgress, path, progress),
   setTypography: (fontSize: number, lineHeight: number) =>
-    ipcRenderer.invoke(IPC.readerSetTypography, fontSize, lineHeight)
+    ipcRenderer.invoke(IPC.readerSetTypography, fontSize, lineHeight),
+  onDataChanged: (callback: () => void) => {
+    const handler = (): void => callback()
+    ipcRenderer.on(IPC.readerDataChanged, handler)
+    return () => ipcRenderer.removeListener(IPC.readerDataChanged, handler)
+  }
 }
 
 contextBridge.exposeInMainWorld('readerApi', api)

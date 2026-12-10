@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
+  ActiveTabRef,
   AppConfig,
   FanqieFormat,
   ReaderProgress,
@@ -22,6 +23,7 @@ import {
 
 const DEFAULT_CONFIG: AppConfig = {
   windowBounds: null,
+  windowBoundsPhysical: null,
   opacity: 1,
   alwaysOnTop: true,
   stealthEnabled: false,
@@ -38,6 +40,7 @@ const DEFAULT_CONFIG: AppConfig = {
   fanqieFormat: 'epub',
   tabs: [],
   readerTabs: [],
+  activeTab: null,
   readerFontSize: 18,
   readerLineHeight: 1.8,
   readerProgress: {},
@@ -105,6 +108,14 @@ function sanitizeReaderTabs(value: unknown): ReaderTabRef[] {
   return out
 }
 
+function sanitizeActiveTab(value: unknown): ActiveTabRef | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as { kind?: unknown; key?: unknown }
+  const kind = raw.kind === 'reader' ? 'reader' : raw.kind === 'web' ? 'web' : null
+  const key = typeof raw.key === 'string' ? raw.key.trim().slice(0, 2048) : ''
+  return kind && key ? { kind, key } : null
+}
+
 export function sanitizeSearchEngine(value: unknown): SearchEngine {
   return value === 'google' || value === 'custom' ? value : 'bing'
 }
@@ -140,6 +151,7 @@ function sanitize(raw: unknown): AppConfig {
   const lineHeight = Number(data.readerLineHeight)
   return {
     windowBounds: sanitizeBounds(data.windowBounds),
+    windowBoundsPhysical: sanitizeBounds(data.windowBoundsPhysical),
     opacity: Number.isFinite(opacity) ? clamp(opacity, OPACITY_MIN, OPACITY_MAX) : 1,
     alwaysOnTop: data.alwaysOnTop === true,
     stealthEnabled: data.stealthEnabled === true,
@@ -163,6 +175,7 @@ function sanitize(raw: unknown): AppConfig {
           .slice(0, 20)
       : [],
     readerTabs: sanitizeReaderTabs(data.readerTabs),
+    activeTab: sanitizeActiveTab(data.activeTab),
     readerFontSize: Number.isFinite(fontSize)
       ? clamp(fontSize, READER_FONT_MIN, READER_FONT_MAX)
       : 18,

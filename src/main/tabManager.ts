@@ -2,7 +2,8 @@ import { BrowserWindow, WebContentsView } from 'electron'
 import type { WebContents } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { ReaderData, ReaderTabRef, TabInfo, TabKind, Theme } from '../shared/types'
+import type { ActiveTabRef, ReaderData, ReaderTabRef, TabInfo, TabKind, Theme } from '../shared/types'
+import { IPC } from '../shared/ipc'
 import {
   BILIBILI_DESKTOP_WIDTH,
   CHROME_HEIGHT,
@@ -53,10 +54,9 @@ export class TabManager {
     this.win.on('move', () => this.scheduleMoveLayout())
   }
 
-  init(urls: string[]): void {
-    const initial = urls.length > 0 ? urls : ['']
-    for (const url of initial) this.create(url, false)
-    this.activate(this.tabs[0]?.id ?? null)
+  init(urls: string[], makeActive = true): void {
+    for (const url of urls) this.create(url, false)
+    if (makeActive) this.activate(this.tabs[0]?.id ?? null)
   }
 
   create(url = '', makeActive = true): number {
@@ -308,6 +308,19 @@ export class TabManager {
     return this.readerData.get(record.id) ?? null
   }
 
+  /** 占位阅读标签解析完成后更新数据并通知页面；标签不存在时返回 false。 */
+  updateReaderData(path: string, data: ReaderData): boolean {
+    const record = this.tabs.find((tab) => tab.kind === 'reader' && tab.url === path)
+    if (!record) return false
+    this.readerData.set(record.id, data)
+    record.title = data.title || record.title
+    if (!record.view.webContents.isDestroyed()) {
+      record.view.webContents.send(IPC.readerDataChanged)
+    }
+    this.onChange()
+    return true
+  }
+
   getActiveWebTab(): { url: string; webContents: WebContents } | null {
     const record = this.activeRecord()
     if (!record || record.kind !== 'web') return null
@@ -325,6 +338,25 @@ export class TabManager {
     return this.tabs
       .filter((tab) => tab.kind === 'reader')
       .map((tab) => ({ path: tab.url, title: tab.title }))
+  }
+
+  getActiveRef(): ActiveTabRef | null {
+    const record = this.activeRecord()
+    if (!record || !record.url) return null
+    if (record.kind === 'reader') return { kind: 'reader', key: record.url }
+    if (record.kind === 'web') return { kind: 'web', key: record.url }
+    return null
+  }
+
+  activateRef(ref: ActiveTabRef): boolean {
+    const record = this.tabs.find((tab) =>
+      ref.kind === 'reader'
+        ? tab.kind === 'reader' && tab.url === ref.key
+        : tab.kind === 'web' && tab.url === ref.key
+    )
+    if (!record) return false
+    this.activate(record.id)
+    return true
   }
 
   sendToSettings(channel: string, payload: unknown): void {

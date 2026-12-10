@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { ReaderProgress } from '@shared/types'
+import type { ReaderData, ReaderProgress } from '@shared/types'
 import { decodeTxt, splitChapters } from './txt'
 
 interface DisplayChapter {
@@ -16,6 +16,7 @@ const bookTitle = ref('')
 const bookKind = ref<'text' | 'epub'>('text')
 const chapters = ref<DisplayChapter[]>([])
 const chapterIndex = ref(0)
+const turn = ref<'next' | 'prev' | null>(null)
 const fontSize = ref(18)
 const lineHeight = ref(1.8)
 const scrollRatio = ref(0)
@@ -70,6 +71,7 @@ function goChapter(index: number): void {
   if (chapters.value.length === 0) return
   const next = Math.min(Math.max(0, index), chapters.value.length - 1)
   if (next === chapterIndex.value) return
+  turn.value = next > chapterIndex.value ? 'next' : 'prev'
   chapterIndex.value = next
   scrollRatio.value = 0
   void nextTick(() => {
@@ -107,44 +109,61 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', onKeydown)
+async function applyData(data: ReaderData | null): Promise<void> {
+  if (!data) {
+    status.value = 'error'
+    errorText.value = '没有可读取的文件'
+    return
+  }
+  bookPath.value = data.path
+  bookTitle.value = data.author ? `${data.title} · ${data.author}` : data.title
+  bookKind.value = data.kind
+  document.title = data.title
+  if (data.pending) {
+    status.value = 'loading'
+    return
+  }
+  if (data.kind === 'epub') {
+    chapters.value = (data.chapters ?? []).map((chapter) => ({
+      title: chapter.title,
+      html: chapter.html
+    }))
+  } else {
+    chapters.value = splitChapters(decodeTxt(data.bytes ?? new Uint8Array())).map((chapter) => ({
+      title: chapter.title,
+      text: chapter.content
+    }))
+  }
+  if (chapters.value.length === 0) throw new Error('没有找到可读章节')
+  const state = await window.readerApi.getState(data.path)
+  fontSize.value = state.fontSize
+  lineHeight.value = state.lineHeight
+  status.value = 'ready'
+  await applyProgress(state.progress)
+}
+
+async function load(): Promise<void> {
   try {
-    const data = await window.readerApi.getData()
-    if (!data) {
-      status.value = 'error'
-      errorText.value = '没有可读取的文件'
-      return
-    }
-    bookPath.value = data.path
-    bookTitle.value = data.author ? `${data.title} · ${data.author}` : data.title
-    bookKind.value = data.kind
-    document.title = data.title
-    if (data.kind === 'epub') {
-      chapters.value = (data.chapters ?? []).map((chapter) => ({
-        title: chapter.title,
-        html: chapter.html
-      }))
-    } else {
-      chapters.value = splitChapters(decodeTxt(data.bytes ?? new Uint8Array())).map((chapter) => ({
-        title: chapter.title,
-        text: chapter.content
-      }))
-    }
-    if (chapters.value.length === 0) throw new Error('没有找到可读章节')
-    const state = await window.readerApi.getState(data.path)
-    fontSize.value = state.fontSize
-    lineHeight.value = state.lineHeight
-    status.value = 'ready'
-    await applyProgress(state.progress)
+    await applyData(await window.readerApi.getData())
   } catch (error) {
     status.value = 'error'
     errorText.value = error instanceof Error ? error.message : String(error)
   }
+}
+
+let unsubscribeData: (() => void) | null = null
+
+onMounted(async () => {
+  window.addEventListener('keydown', onKeydown)
+  unsubscribeData = window.readerApi.onDataChanged(() => {
+    void load()
+  })
+  await load()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  unsubscribeData?.()
   if (saveTimer) window.clearTimeout(saveTimer)
   if (bookPath.value) {
     void window.readerApi.saveProgress(bookPath.value, {
@@ -160,7 +179,12 @@ onBeforeUnmount(() => {
     <header class="bar">
       <div class="book" :title="bookPath">{{ bookTitle || '本地小说' }}</div>
       <div class="controls">
-        <button class="nav" :disabled="chapterIndex <= 0" @click="goChapter(chapterIndex - 1)">
+        <button
+          class="nav"
+          data-nav="prev"
+          :disabled="chapterIndex <= 0"
+          @click="goChapter(chapterIndex - 1)"
+        >
           上一章
         </button>
         <select class="chapter-select" :value="chapterIndex" @change="onChapterSelect">
@@ -170,6 +194,7 @@ onBeforeUnmount(() => {
         </select>
         <button
           class="nav"
+          data-nav="next"
           :disabled="chapterIndex >= chapters.length - 1"
           @click="goChapter(chapterIndex + 1)"
         >
@@ -189,7 +214,12 @@ onBeforeUnmount(() => {
     </header>
 
     <main v-if="status === 'ready'" ref="contentEl" class="content" @scroll.passive="onScroll">
-      <article class="paper" :style="{ fontSize: `${fontSize}px`, lineHeight }">
+      <article
+        :key="chapterIndex"
+        class="paper"
+        :class="turn ? `turn-${turn}` : undefined"
+        :style="{ fontSize: `${fontSize}px`, lineHeight }"
+      >
         <h1>{{ currentChapter?.title }}</h1>
         <div
           v-if="bookKind === 'epub' && currentChapter?.html"
@@ -226,7 +256,7 @@ onBeforeUnmount(() => {
 }
 
 .book {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   max-width: 40%;
   overflow: hidden;
@@ -242,7 +272,6 @@ onBeforeUnmount(() => {
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
-  justify-content: flex-end;
 }
 
 button,
@@ -278,8 +307,8 @@ select {
 
 .chapter-select {
   flex: 1 1 auto;
-  min-width: 60px;
-  max-width: 200px;
+  min-width: 56px;
+  max-width: 320px;
 }
 
 .line {
@@ -313,9 +342,35 @@ select {
   }
 }
 
+@media (max-width: 520px) {
+  .percent,
+  .divider {
+    display: none;
+  }
+}
+
+@media (max-width: 460px) {
+  .nav {
+    width: 30px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .nav[data-nav='prev']::before {
+    content: '‹';
+    font-size: 16px;
+  }
+
+  .nav[data-nav='next']::before {
+    content: '›';
+    font-size: 16px;
+  }
+}
+
 .content {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0 16px 60px;
 }
 
@@ -324,6 +379,43 @@ select {
   margin: 0 auto;
   padding: 24px 16px 40px;
   color: var(--reader-content);
+}
+
+.paper.turn-next {
+  animation: page-turn-next 0.22s ease-out;
+}
+
+.paper.turn-prev {
+  animation: page-turn-prev 0.22s ease-out;
+}
+
+@keyframes page-turn-next {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes page-turn-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper.turn-next,
+  .paper.turn-prev {
+    animation: none;
+  }
 }
 
 .paper h1 {

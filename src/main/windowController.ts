@@ -9,6 +9,7 @@ import {
 } from '../shared/constants'
 import { applySurface } from './surface'
 import { applyRoundedCorners } from './roundedCorners'
+import { dipRectToPhysical, getWindowRect, physicalRectToDip, setWindowRect } from './nativeWindow'
 
 export interface WindowControllerDeps {
   onStateChange: () => void
@@ -21,7 +22,7 @@ export interface WindowControllerDeps {
 export class WindowController {
   private win: BrowserWindow | null = null
   private mode: WindowMode = 'expanded'
-  private expandedBounds: Rect | null = null
+  private expandedPhysical: Rect | null = null
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
   private quitting = false
@@ -37,8 +38,18 @@ export class WindowController {
 
   constructor(private readonly deps: WindowControllerDeps) {}
 
-  create(initialBounds: Rect | null): void {
-    const bounds = this.ensureVisible(initialBounds) ?? this.defaultBounds()
+  /** 窗口完成首次显示并按物理像素摆好后 resolve，调用方再初始化标签。 */
+  create(initialPhysical: Rect | null): Promise<void> {
+    const dipGuess = initialPhysical ? physicalRectToDip(initialPhysical) : null
+    const savedVisible = dipGuess ? this.ensureVisible(dipGuess) !== null : false
+    const bounds =
+      dipGuess && savedVisible
+        ? dipGuess
+        : dipGuess
+          ? this.centerOnPrimary(dipGuess)
+          : this.defaultBounds()
+    const targetPhysical =
+      initialPhysical && savedVisible ? initialPhysical : dipRectToPhysical(bounds)
     const win = new BrowserWindow({
       x: bounds.x,
       y: bounds.y,
@@ -62,7 +73,9 @@ export class WindowController {
       }
     })
     this.win = win
-    this.expandedBounds = { ...bounds }
+    this.expandedPhysical = { ...targetPhysical }
+    // 启动期间不读取/重放窗口矩形，等标签恢复完成后再开始跟踪。
+    this.suppressBoundsTracking = true
 
     win.setHasShadow(false)
     applyRoundedCorners(win, this.deps.getWindowBorder())
@@ -99,15 +112,26 @@ export class WindowController {
     } else {
       void win.loadFile(join(__dirname, '../renderer/index.html'))
     }
-    win.once('ready-to-show', () => {
-      // 先在屏幕外以 0 透明度显示，再摆回目标位置：首次出现的窗口动画也看不到
-      const target = win.getBounds()
-      win.setPosition(-32000, -32000)
-      win.setOpacity(0)
-      win.showInactive()
-      win.setBounds(target)
-      this.refresh()
+    const ready = new Promise<void>((resolve) => {
+      win.once('ready-to-show', () => {
+        // 此时标签尚未初始化（见 index.ts），窗口里只有 chrome，可以安全地精确设置外框。
+        win.setPosition(-32000, -32000)
+        win.setOpacity(0)
+        win.showInactive()
+        // 先让 Chromium 用 DIP 尺寸完成显示流程，再在下一拍用物理像素校正；
+        // 直接设置会被随后的显示流程用内部 DIP 尺寸覆盖掉。
+        win.setBounds(bounds)
+        setTimeout(() => {
+          if (!win.isDestroyed()) {
+            if (!setWindowRect(win, targetPhysical)) win.setBounds(bounds)
+            this.suppressBoundsTracking = false
+            this.refresh()
+          }
+          resolve()
+        }, 80)
+      })
     })
+    return ready
   }
 
   getWindow(): BrowserWindow | null {
@@ -151,6 +175,7 @@ export class WindowController {
     const win = this.win
     if (!win || win.isDestroyed() || this.mode !== 'expanded') return
     this.vanishRect = win.getBounds()
+    this.expandedPhysical = getWindowRect(win) ?? this.expandedPhysical
     this.mode = 'vanished'
     // 不 hide：透明度归零 + 鼠标穿透，恢复时直接改回透明度，避开窗口出现动画
     win.setIgnoreMouseEvents(true)
@@ -165,8 +190,11 @@ export class WindowController {
     this.suppressBoundsTracking = true
     this.mode = 'expanded'
     win.setIgnoreMouseEvents(false)
-    win.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
-    if (this.expandedBounds) win.setBounds(this.expandedBounds)
+    if (this.expandedPhysical) {
+      if (!setWindowRect(win, this.expandedPhysical)) {
+        win.setBounds(physicalRectToDip(this.expandedPhysical))
+      }
+    }
     this.refresh()
     if (activate) win.focus()
     try {
@@ -206,15 +234,15 @@ export class WindowController {
   startDrag(): void {
     const win = this.win
     if (!win || win.isDestroyed() || this.mode !== 'expanded' || this.dragTimer) return
-    const cursor = screen.getCursorScreenPoint()
-    const bounds = win.getBounds()
+    const cursor = screen.dipToScreenPoint(screen.getCursorScreenPoint())
+    const physical = getWindowRect(win) ?? dipRectToPhysical(win.getBounds())
     this.dragOrigin = {
       cursorX: cursor.x,
       cursorY: cursor.y,
-      winX: bounds.x,
-      winY: bounds.y,
-      winWidth: bounds.width,
-      winHeight: bounds.height
+      winX: physical.x,
+      winY: physical.y,
+      winWidth: physical.width,
+      winHeight: physical.height
     }
     this.dragTimer = setInterval(() => {
       const origin = this.dragOrigin
@@ -223,14 +251,16 @@ export class WindowController {
         this.endDrag()
         return
       }
-      const point = screen.getCursorScreenPoint()
-      // 只用 setPosition 移动时，Windows 在非整数 DPI 下会逐帧放大窗口；每帧显式锁定尺寸
-      current.setBounds({
+      const point = screen.dipToScreenPoint(screen.getCursorScreenPoint())
+      const target = {
         x: origin.winX + (point.x - origin.cursorX),
         y: origin.winY + (point.y - origin.cursorY),
         width: origin.winWidth,
         height: origin.winHeight
-      })
+      }
+      // 物理像素移动 + 每帧锁定外框尺寸：DIP setBounds 把尺寸当内容区再换算，
+      // 在最小宽度上每拖一帧都会长几像素。
+      if (!setWindowRect(current, target)) current.setBounds(physicalRectToDip(target))
     }, 16)
   }
 
@@ -243,14 +273,15 @@ export class WindowController {
     }
     this.dragOrigin = null
     if (!win || win.isDestroyed() || !origin) return
-    const bounds = win.getBounds()
-    if (bounds.width !== origin.winWidth || bounds.height !== origin.winHeight) {
-      win.setBounds({
-        x: bounds.x,
-        y: bounds.y,
+    const current = getWindowRect(win) ?? dipRectToPhysical(win.getBounds())
+    if (current.width !== origin.winWidth || current.height !== origin.winHeight) {
+      const target = {
+        x: current.x,
+        y: current.y,
         width: origin.winWidth,
         height: origin.winHeight
-      })
+      }
+      if (!setWindowRect(win, target)) win.setBounds(physicalRectToDip(target))
     }
   }
 
@@ -268,6 +299,11 @@ export class WindowController {
     this.quitting = true
   }
 
+  /** 退出前显式保存最后一次窗口尺寸，避免只依赖 resize 事件。 */
+  persistBounds(): void {
+    this.trackBounds()
+  }
+
   isVisible(): boolean {
     return !!this.win && !this.win.isDestroyed() && this.win.isVisible()
   }
@@ -275,8 +311,9 @@ export class WindowController {
   private trackBounds(): void {
     if (this.suppressBoundsTracking || !this.win || this.win.isDestroyed()) return
     if (this.mode !== 'expanded') return
-    this.expandedBounds = this.win.getBounds()
-    this.deps.onBoundsChange(this.expandedBounds)
+    const physical = getWindowRect(this.win) ?? dipRectToPhysical(this.win.getBounds())
+    this.expandedPhysical = physical
+    this.deps.onBoundsChange(physical)
   }
 
   private defaultBounds(): Rect {
@@ -303,5 +340,18 @@ export class WindowController {
       )
     })
     return visible ? bounds : null
+  }
+
+  /** 保存的位置可能在已断开的显示器上。此时保留宽高，把窗口居中到主屏。 */
+  private centerOnPrimary(bounds: Rect): Rect {
+    const area = screen.getPrimaryDisplay().workArea
+    const width = Math.min(bounds.width, area.width)
+    const height = Math.min(bounds.height, area.height)
+    return {
+      x: Math.round(area.x + (area.width - width) / 2),
+      y: Math.round(area.y + (area.height - height) / 2),
+      width,
+      height
+    }
   }
 }
