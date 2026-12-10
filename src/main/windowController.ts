@@ -26,6 +26,7 @@ export class WindowController {
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
   private quitting = false
+  private revealTimer: ReturnType<typeof setTimeout> | null = null
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
     cursorX: number
@@ -215,8 +216,17 @@ export class WindowController {
       return
     }
     if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
+    // 托盘唤回时 Windows 会给窗口做淡入动画；先以 0 透明度显示，
+    // 等动画结束再恢复透明度，避免中间几帧露出桌面/后面的窗口。
+    if (this.revealTimer) clearTimeout(this.revealTimer)
+    win.setOpacity(0)
+    win.showInactive()
+    this.revealTimer = setTimeout(() => {
+      this.revealTimer = null
+      if (!this.win || this.win.isDestroyed()) return
+      this.refresh()
+      this.win.focus()
+    }, 350)
   }
 
   checkVanishHover(cursor: { x: number; y: number }): boolean {
@@ -289,6 +299,10 @@ export class WindowController {
   hideToTray(): void {
     const win = this.win
     if (!win || win.isDestroyed()) return
+    if (this.revealTimer) {
+      clearTimeout(this.revealTimer)
+      this.revealTimer = null
+    }
     this.trackBounds()
     this.endDrag()
     win.hide()

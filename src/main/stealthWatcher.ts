@@ -41,6 +41,12 @@ export class StealthWatcher {
     this.armed = true
   }
 
+  /** 从托盘唤回时调用：鼠标还在托盘上，先不要因为“在窗口外”而再次隐身。 */
+  disarm(): void {
+    this.outsideSince = null
+    this.armed = false
+  }
+
   private tick(): void {
     try {
       const controller = this.deps.controller
