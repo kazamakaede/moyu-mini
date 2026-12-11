@@ -22,13 +22,14 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - `src/preload/` 两套桥：`index.ts` 暴露 `window.api`（主窗口），`reader.ts` 暴露 `window.readerApi`（阅读器）。
 - `src/renderer/` 四个入口页面（electron.vite.config.ts 注册）：`index.html` 浏览器 chrome（TabStrip + Toolbar + FanqieDownloadPanel）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器、`settings.html` 设置页。
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
+- `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包由 COS 提供，发版时同步更新下载链接、SHA256 和资源版本参数。
 
 ## 架构要点
 
 - **窗口**：无边框 + 透明 + `skipTaskbar`（任务栏不显示，靠托盘唤回）；`hasShadow: false`（阴影会勾出矩形轮廓）；四角圆角由 DWM 按窗口实际 DPI 渲染（`roundedCorners.ts`）。窗口矩形以物理像素保存（`nativeWindow.ts` 的 `GetWindowRect`/`SetWindowPos`），启动和隐身恢复时精确还原；Electron 的构造函数把尺寸当内容区、`setBounds`/`getBounds` 又会做 DIP 往返取整，在高 DPI 下会逐次漂移，不要用它保存窗口矩形。
 - **窗口拖动**：工具栏和标签栏空白处用 `-webkit-app-region: drag`；标签按钮、地址栏和图标是 `no-drag`。标签只负责点击，不再用 mousedown + 主进程轮询手动拖动，避免透明窗口下卡顿。标签栏用一个铺满的 `.drag-layer` 保证空白处可拖。
 - **隐身**：不 `hide()` 窗口——透明度归零 + `setIgnoreMouseEvents(true)`，避免系统窗口出现/消失动画；`StealthWatcher` 每 50ms 轮询光标，移出 100ms 触发，移回原矩形恢复，触发时先 `tabs.pauseMedia()`。隐身状态下 `isCursorInsideWindow` 恒 false，恢复走 `checkVanishHover`。
-- **标签**：每标签一个 `WebContentsView`（`partition: 'persist:moyu'`），只有活动标签 `addChildView` 到窗口，切换即换挂载；视图区域顶部留 `CHROME_HEIGHT`(76px)。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。窗口关闭只隐藏到托盘；最小化按钮及其 IPC 已移除。
+- **标签**：每标签一个 `WebContentsView`（`partition: 'persist:moyu'`），所有视图从创建起挂载并按内容区尺寸布局，切换只把活动视图移到最上层；首次激活前关闭后台节流，激活后再恢复。视图区域顶部留 `CHROME_HEIGHT`(76px)。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。窗口关闭只隐藏到托盘；最小化按钮及其 IPC 已移除。
 - **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条、阅读标签最多 20 条、书名映射最多 300 条）。
 - **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。
 - **起始页与网页背景**：空 URL 的标签加载 `start.html`，主题经 query 传给页面；网页标签按正常浏览器显示自带背景，视图用主题色打底，避免加载首帧透出桌面。
@@ -86,7 +87,7 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - 合并前先把 `dev` 合进自己的子分支解决冲突（尤其是 `tabManager.ts`、`styles.css` 这类共用文件）。
 - **发布流程（0.1.2 流程）**：
   1. 开 `dev → main` 的 PR 并合并；**必须用 Create a merge commit**，不要 squash/rebase，否则 `dev` 的提交不在 `main` 历史里，后面无法快进；
-  2. 在 `main` 上提交 `Bump version to x.y.z`（package.json / lock、README、CLAUDE），在该提交上打 tag `vx.y.z`，从 `main` 打包；
+  2. 在 `main` 上提交 `Bump version to x.y.z`（package.json / lock、README.md / README.en.md、CLAUDE），在该提交上打 tag `vx.y.z`，从 `main` 打包；
   3. `git checkout dev && git merge --ff-only main`，把 `dev` 快进到发布提交；
   4. 新功能/修复分支从快进后的 `dev` 切。
 - **发布期间冻结 `dev`**：从发布 PR 合并到 `dev` 快进完成之间不要再提交，否则 `git merge --ff-only main` 会失败，只能把 `main` 合回 `dev`。

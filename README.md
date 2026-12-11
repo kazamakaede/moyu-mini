@@ -9,11 +9,22 @@
 </p>
 
 <p align="center">
+  <a href="./README.en.md">English</a> | 简体中文
+</p>
+
+<p align="center">
+  <a href="https://moyu.liaoym.cloud"><img alt="Website" src="https://img.shields.io/badge/Website-moyu.liaoym.cloud-2f7cf6?logo=googlechrome&logoColor=white" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-blue.svg" /></a>
   <img alt="Electron" src="https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white" />
   <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white" />
   <img alt="Windows" src="https://img.shields.io/badge/Platform-Windows%2011-0078d4?logo=windows&logoColor=white" />
+</p>
+
+<p align="center">
+  <a href="https://moyu.liaoym.cloud">
+    <img src="./.github/assets/download-zh.svg" alt="下载 MOYU-MINI" />
+  </a>
 </p>
 
 ## 概述
@@ -111,7 +122,7 @@ npm run dist
 | 模块 | 作用 |
 | --- | --- |
 | `windowController.ts` | 无边框透明窗口、置顶、拖动、圆角裁剪、显隐 |
-| `tabManager.ts` | 每个标签一个 `WebContentsView`，切换时挂载/卸载；站点缩放与阅读器标签 |
+| `tabManager.ts` | 每个标签一个 `WebContentsView`，视图常驻并按内容区布局，切换只调整层级；站点缩放与阅读器标签 |
 | `stealthWatcher.ts` | 每 50ms 轮询光标，移出 100ms 触发隐身，移回恢复 |
 | `fanqieService.ts` / `pageScripts.ts` | 番茄 UA 切换与页面适配、B 站登录弹窗缩放、阅读器字号脚本 |
 | `fanqie/downloadService.ts` | 下载器生命周期、任务进度、缓存与成品导出 |
