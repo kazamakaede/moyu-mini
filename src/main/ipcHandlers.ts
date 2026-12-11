@@ -5,6 +5,7 @@ import type { WindowController } from './windowController'
 import type { TabManager } from './tabManager'
 import type { AudioController } from './audioService'
 import type { FanqieDownloadService } from './fanqie/downloadService'
+import type { UpdateService } from './updateService'
 import { clampOpacity } from './surface'
 import {
   flushConfig,
@@ -33,6 +34,7 @@ export interface IpcDeps {
   tabs: TabManager
   audio: AudioController
   fanqieDownload: FanqieDownloadService
+  updates: UpdateService
   buildState: () => AppState
   onChange: () => void
   openTutorial: () => void
@@ -149,6 +151,29 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.on(IPC.tutorialFinish, () => {
     deps.finishTutorial()
+  })
+
+  ipcMain.handle(IPC.updateCheck, () => {
+    deps.updates.check(true)
+  })
+
+  ipcMain.handle(IPC.updateDownload, () => {
+    deps.updates.download()
+  })
+
+  ipcMain.on(IPC.updateInstall, () => {
+    deps.updates.install()
+  })
+
+  ipcMain.handle(IPC.updateSetAuto, (_event, value: unknown) => {
+    const autoUpdate = value === true
+    updateConfig({ autoUpdate })
+    if (autoUpdate) deps.updates.download()
+    onChange()
+  })
+
+  ipcMain.handle(IPC.updateOpenPage, () => {
+    deps.updates.openPage()
   })
 
   ipcMain.handle(

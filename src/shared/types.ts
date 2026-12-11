@@ -99,6 +99,29 @@ export interface TutorialApi {
   finish(): void
 }
 
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'up-to-date'
+  | 'error'
+
+export type UpdateSource = 'github' | 'cos' | 'custom'
+
+export interface UpdateState {
+  status: UpdateStatus
+  currentVersion: string
+  latestVersion: string
+  progress: number
+  error: string
+  portable: boolean
+  supported: boolean
+  checkedAt: number | null
+  source: UpdateSource | ''
+}
+
 export interface AppState {
   mode: WindowMode
   opacity: number
@@ -112,6 +135,7 @@ export interface AppState {
   customSearchUrl: string
   startPageUrl: string
   restoreTabsOnLaunch: boolean
+  autoUpdate: boolean
   audioAllowed: boolean
   audioMuted: boolean
   audioOutputLabel: string
@@ -125,6 +149,7 @@ export interface AppState {
   activeTabId: number | null
   canGoBack: boolean
   canGoForward: boolean
+  update: UpdateState
 }
 
 export interface AppConfig {
@@ -142,6 +167,7 @@ export interface AppConfig {
   startPageUrl: string
   restoreTabsOnLaunch: boolean
   tutorialSeen: boolean
+  autoUpdate: boolean
   audioSafeDeviceLabel: string
   fanqieDownloaderPath: string
   fanqieSaveDir: string
@@ -174,6 +200,11 @@ export interface RendererApi {
   openBilibili(): Promise<void>
   openSettings(): Promise<void>
   openTutorial(): Promise<void>
+  checkForUpdates(): Promise<void>
+  downloadUpdate(): Promise<void>
+  installUpdate(): void
+  setAutoUpdate(value: boolean): Promise<void>
+  openUpdatePage(): Promise<void>
   setSearchEngine(engine: SearchEngine, name: string, url: string): Promise<void>
   setStartPage(url: string): Promise<void>
   setRestoreTabsOnLaunch(value: boolean): Promise<void>

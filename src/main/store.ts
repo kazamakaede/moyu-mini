@@ -38,6 +38,7 @@ const DEFAULT_CONFIG: AppConfig = {
   startPageUrl: '',
   restoreTabsOnLaunch: true,
   tutorialSeen: false,
+  autoUpdate: false,
   audioSafeDeviceLabel: '',
   fanqieDownloaderPath: '',
   fanqieSaveDir: '',
@@ -179,6 +180,7 @@ function sanitize(raw: unknown): AppConfig {
     startPageUrl: sanitizeStartPageUrl(data.startPageUrl),
     restoreTabsOnLaunch: data.restoreTabsOnLaunch !== false,
     tutorialSeen: data.tutorialSeen === true,
+    autoUpdate: data.autoUpdate === true,
     audioSafeDeviceLabel:
       typeof data.audioSafeDeviceLabel === 'string'
         ? normalizeAudioLabel(data.audioSafeDeviceLabel).slice(0, 200)

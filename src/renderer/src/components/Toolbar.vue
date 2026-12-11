@@ -40,6 +40,11 @@ const fanqieBusy = computed(
     props.state.fanqieDownload.phase === 'parsing'
 )
 
+const hasUpdate = computed(() => {
+  const status = props.state.update.status
+  return status === 'available' || status === 'downloading' || status === 'downloaded'
+})
+
 const fanqieTitle = computed(() => {
   if (fanqieBusy.value) {
     return `正在下载 ${props.state.fanqieDownload.progress}%`
@@ -322,7 +327,8 @@ function openBilibili(): void {
     </div>
     <button
       class="icon"
-      title="设置"
+      :class="{ 'has-update': hasUpdate }"
+      :title="hasUpdate ? '设置（有新版本）' : '设置'"
       aria-label="设置"
       @click="api.openSettings()"
     >
@@ -339,6 +345,7 @@ function openBilibili(): void {
         <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
         <circle cx="12" cy="12" r="3" />
       </svg>
+      <span v-if="hasUpdate" class="update-dot" />
     </button>
     <button
       class="icon"
