@@ -10,6 +10,7 @@ npm run build      # 构建到 out/
 npm run typecheck  # tsc（node）+ vue-tsc（web）双端类型检查
 npm run dist       # 打包 NSIS 安装包 + portable 单文件到 dist/
 npm run dist:dir   # 只出免安装目录（调试打包用）
+npm run release:cos # 上传当前版本到 COS 并回写 site/index.html（需要 .env）
 ```
 
 国内网络 Electron/NSIS 下载失败时加镜像：
@@ -22,7 +23,8 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - `src/preload/` 两套桥：`index.ts` 暴露 `window.api`（主窗口），`reader.ts` 暴露 `window.readerApi`（阅读器）。
 - `src/renderer/` 四个入口页面（electron.vite.config.ts 注册）：`index.html` 浏览器 chrome（TabStrip + Toolbar + FanqieDownloadPanel）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器、`settings.html` 设置页。
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
-- `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包由 COS 提供，发版时同步更新下载链接、SHA256 和资源版本参数。
+- `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包存放在 COS 桶 `moyu-mini-1456579384` 的 `moyu-mini/<版本>/` 下，`npm run release:cos` 负责上传并回写下载链接、SHA256、大小和版本参数。
+- `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。
 
 ## 架构要点
 
@@ -88,8 +90,9 @@ npm run dist:dir   # 只出免安装目录（调试打包用）
 - **发布流程（0.1.2 流程）**：
   1. 开 `dev → main` 的 PR 并合并；**必须用 Create a merge commit**，不要 squash/rebase，否则 `dev` 的提交不在 `main` 历史里，后面无法快进；
   2. 在 `main` 上提交 `Bump version to x.y.z`（package.json / lock、README.md / README.en.md、CLAUDE），在该提交上打 tag `vx.y.z`，从 `main` 打包；
-  3. `git checkout dev && git merge --ff-only main`，把 `dev` 快进到发布提交；
-  4. 新功能/修复分支从快进后的 `dev` 切。
+  3. 运行 `npm run release:cos` 上传安装包到 COS 并回写 `site/index.html`，提交站点更新，把 `site/` 部署到 `/var/www/moyu`；
+  4. `git checkout dev && git merge --ff-only main`，把 `dev` 快进到发布提交；
+  5. 新功能/修复分支从快进后的 `dev` 切。
 - **发布期间冻结 `dev`**：从发布 PR 合并到 `dev` 快进完成之间不要再提交，否则 `git merge --ff-only main` 会失败，只能把 `main` 合回 `dev`。
 - **发布后不要把 `main` 合回 `dev`**（会产生回合并/交叉历史），`dev` 只能快进到 `main`。紧急修复从 `main` 切 `fix/xxx`，修完合回 `main`；若 `dev` 上有未发布提交无法快进，再把 `main` 合并进 `dev`。
 - 打包/升版本只在用户明确提出时进行；开发期代码可以提交并推送到远程功能分支。

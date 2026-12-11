@@ -48,7 +48,7 @@ It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fan
 | Fanqie offline | One-click download as TXT, EPUB, or both; cache in the app data directory; repeat downloads fetch only new chapters |
 | Bilibili | Desktop layout scales to the window width; the login dialog scales to fit |
 | Audio | Sound only when the default output is headphones (or a manually approved device); one-click mute; muted by default on connect |
-| Appearance | Dark/light themes applied to the tab strip, toolbar, start page and reader |
+| Appearance | Dark / light / follow-system themes applied to the tab strip, toolbar, start page and reader |
 | Config | Window position, opacity, always-on-top, stealth, theme, tabs, progress and reader typography in `userData/config.json` |
 | Packaging | electron-builder produces an NSIS installer and a portable single exe |
 
@@ -93,6 +93,7 @@ npm run typecheck   # tsc (node) + vue-tsc (web)
 npm run build       # build to out/
 npm run dist        # package the NSIS installer + portable exe into dist/
 npm run dist:dir    # build the unpacked directory only (for debugging)
+npm run release:cos # upload artifacts to COS and update the website (needs .env)
 ```
 
 The first package run downloads Electron and NSIS components. On a restricted network:
@@ -136,7 +137,7 @@ EPUB parsing uses `jszip`, `linkedom` and `sanitize-html`. They are excluded fro
 - `main`: stable line; only release merges, always tagged.
 - `dev`: integration branch; must stay runnable; unfinished work does not enter `dev`.
 - `feature/*`, `fix/*`: short-lived module branches cut from `dev`, merged back with a PR and deleted.
-- Release: merge `dev → main` with a merge commit (freeze `dev` during the release), commit the version bump and tag on `main`, package from `main`, then fast-forward `dev` to `main`.
+- Release: merge `dev → main` with a merge commit (freeze `dev` during the release), commit the version bump and tag on `main`, package from `main`, run `npm run release:cos` to upload artifacts and update `site/index.html`, deploy `site/`, then fast-forward `dev` to `main`.
 - Feature/fix PRs target `dev`; release PRs are `dev → main`. Never merge `main` back into `dev` after a release.
 
 ## Known limitations

@@ -48,7 +48,7 @@ moyu-mini 是 Windows 11 上的透明隐身小窗浏览器。它把网页、B �
 | 番茄离线 | 在番茄书籍页一键下载当前书，可选 TXT、EPUB 或两种都要；下载器缓存放在应用数据目录，成品按原书名保存到指定目录，重复下载只补新增章节 |
 | B 站 | 桌面布局按窗口内容宽度整体缩放，小窗里不再横向溢出；登录弹窗按窗口尺寸等比缩放 |
 | 音频 | 只有默认输出是耳机（或在设置里手动指定的安全设备）时才允许发声；工具栏一键静音；每次连接默认静音 |
-| 外观 | 深色 / 浅色主题，标签栏、工具栏、起始页、阅读器同步切换 |
+| 外观 | 深色 / 浅色 / 跟随系统主题，标签栏、工具栏、起始页、阅读器同步切换 |
 | 配置 | 窗口位置、透明度、置顶、隐身、主题、标签、阅读进度、阅读标签与排版持久化到 `userData/config.json` |
 | 打包 | electron-builder 生成 NSIS 安装包与免安装单文件，图标为 `build/icon.ico` |
 
@@ -93,6 +93,7 @@ npm run typecheck   # tsc（node）+ vue-tsc（web）双端类型检查
 npm run build       # 构建到 out/
 npm run dist        # 打包 NSIS 安装包 + 免安装单文件到 dist/
 npm run dist:dir    # 只生成免安装目录（调试打包结果用）
+npm run release:cos # 上传安装包到 COS 并回写官网下载信息（需 .env）
 ```
 
 首次打包会下载 Electron 与 NSIS 组件。国内网络：
@@ -138,7 +139,7 @@ EPUB 解析使用 `jszip`、`linkedom` 和 `sanitize-html`；它们在 `electron
 - `main`：稳定线，只接收发布合并，带 tag。
 - `dev`：集成分支，保持可运行，没做完的功能不进 `dev`。
 - `feature/*`、`fix/*`：按模块从 `dev` 切出的短分支，完成后 PR 回 `dev`，合并后删除。
-- 发布：先合并 `dev → main`（发布 PR 用 merge commit，发布期间冻结 `dev`），在 `main` 上提交版本号并打 tag，再从 `main` 打包；最后把 `dev` 快进到 `main`，新分支从快进后的 `dev` 切。
+- 发布：先合并 `dev → main`（发布 PR 用 merge commit，发布期间冻结 `dev`），在 `main` 上提交版本号并打 tag，再从 `main` 打包；运行 `npm run release:cos` 上传安装包并回写 `site/index.html`，部署 `site/`；最后把 `dev` 快进到 `main`，新分支从快进后的 `dev` 切。
 - 功能/修复 PR 的 base 选 `dev`；发布 PR 是 `dev → main`。发布后不要把 `main` 合回 `dev`。
 
 ## 里程碑

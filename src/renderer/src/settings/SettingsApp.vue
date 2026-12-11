@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { AppState, FanqieFormat, SearchEngine, Theme } from '@shared/types'
+import type { AppState, FanqieFormat, SearchEngine, ThemeMode } from '@shared/types'
 import { SEARCH_ENGINES, isValidSearchTemplate } from '@shared/search'
 
 const api = window.api
@@ -50,7 +50,7 @@ const fanqieFormat = computed(() => state.value?.fanqieFormat ?? 'epub')
 const fanqieProbing = ref(false)
 const fanqieProbeState = ref<{ ok: boolean; message: string } | null>(null)
 
-function setTheme(theme: Theme): void {
+function setTheme(theme: ThemeMode): void {
   void api.setTheme(theme)
 }
 
@@ -144,6 +144,10 @@ function onRestoreChange(event: Event): void {
   const checked = (event.target as HTMLInputElement).checked
   void api.setRestoreTabsOnLaunch(checked)
 }
+
+function openTutorial(): void {
+  void api.openTutorial()
+}
 </script>
 
 <template>
@@ -159,16 +163,22 @@ function onRestoreChange(event: Event): void {
         <span class="label">主题</span>
         <div class="segmented">
           <button
-            :class="{ active: state?.theme === 'light' }"
+            :class="{ active: state?.themeMode === 'light' }"
             @click="setTheme('light')"
           >
             浅色
           </button>
           <button
-            :class="{ active: state?.theme === 'dark' }"
+            :class="{ active: state?.themeMode === 'dark' }"
             @click="setTheme('dark')"
           >
             深色
+          </button>
+          <button
+            :class="{ active: state?.themeMode === 'system' }"
+            @click="setTheme('system')"
+          >
+            跟随系统
           </button>
         </div>
       </div>
@@ -340,6 +350,15 @@ function onRestoreChange(event: Event): void {
         启动时恢复上次标签
       </label>
       <p class="hint">关闭后，启动时直接打开起始页；新标签仍会打开起始页。</p>
+    </section>
+
+    <section class="section">
+      <h2>帮助</h2>
+      <div class="row">
+        <span class="label">使用说明</span>
+        <span class="path">重新查看首次启动的使用教程</span>
+        <button class="btn ghost" @click="openTutorial">打开</button>
+      </div>
     </section>
   </div>
 </template>

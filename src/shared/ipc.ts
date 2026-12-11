@@ -17,6 +17,8 @@ export const IPC = {
   openFanqie: 'fanqie:open',
   openBilibili: 'bilibili:open',
   openSettings: 'settings:open',
+  tutorialOpen: 'tutorial:open',
+  tutorialFinish: 'tutorial:finish',
   setSearchEngine: 'settings:set-search-engine',
   setStartPage: 'settings:set-start-page',
   setRestoreTabs: 'settings:set-restore-tabs',

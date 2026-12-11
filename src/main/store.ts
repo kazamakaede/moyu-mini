@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, nativeTheme } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
@@ -8,7 +8,9 @@ import type {
   ReaderProgress,
   ReaderTabRef,
   Rect,
-  SearchEngine
+  SearchEngine,
+  Theme,
+  ThemeMode
 } from '../shared/types'
 import { isValidSearchTemplate, isValidStartPageUrl } from '../shared/search'
 import { normalizeAudioLabel } from '../shared/audio'
@@ -28,12 +30,14 @@ const DEFAULT_CONFIG: AppConfig = {
   alwaysOnTop: true,
   stealthEnabled: false,
   windowBorderEnabled: false,
-  theme: 'dark',
+  theme: 'light',
+  themeMode: 'light',
   searchEngine: 'bing',
   customSearchName: '',
   customSearchUrl: '',
   startPageUrl: '',
   restoreTabsOnLaunch: true,
+  tutorialSeen: false,
   audioSafeDeviceLabel: '',
   fanqieDownloaderPath: '',
   fanqieSaveDir: '',
@@ -144,11 +148,22 @@ export function sanitizeFanqieFormat(value: unknown): FanqieFormat {
   return value === 'txt' || value === 'both' ? value : 'epub'
 }
 
+function sanitizeThemeMode(value: unknown, theme: Theme): ThemeMode {
+  if (value === 'system' || value === 'light' || value === 'dark') return value
+  return theme
+}
+
+export function resolveTheme(mode: ThemeMode): Theme {
+  if (mode === 'system') return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  return mode
+}
+
 function sanitize(raw: unknown): AppConfig {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<AppConfig>
   const opacity = Number(data.opacity)
   const fontSize = Number(data.readerFontSize)
   const lineHeight = Number(data.readerLineHeight)
+  const theme: Theme = data.theme === 'dark' ? 'dark' : 'light'
   return {
     windowBounds: sanitizeBounds(data.windowBounds),
     windowBoundsPhysical: sanitizeBounds(data.windowBoundsPhysical),
@@ -156,12 +171,14 @@ function sanitize(raw: unknown): AppConfig {
     alwaysOnTop: data.alwaysOnTop === true,
     stealthEnabled: data.stealthEnabled === true,
     windowBorderEnabled: data.windowBorderEnabled === true,
-    theme: data.theme === 'light' ? 'light' : 'dark',
+    theme,
+    themeMode: sanitizeThemeMode(data.themeMode, theme),
     searchEngine: sanitizeSearchEngine(data.searchEngine),
     customSearchName: sanitizeCustomSearchName(data.customSearchName),
     customSearchUrl: sanitizeCustomSearchUrl(data.customSearchUrl),
     startPageUrl: sanitizeStartPageUrl(data.startPageUrl),
     restoreTabsOnLaunch: data.restoreTabsOnLaunch !== false,
+    tutorialSeen: data.tutorialSeen === true,
     audioSafeDeviceLabel:
       typeof data.audioSafeDeviceLabel === 'string'
         ? normalizeAudioLabel(data.audioSafeDeviceLabel).slice(0, 200)
@@ -192,6 +209,9 @@ export function initStore(): void {
   try {
     if (existsSync(configPath)) {
       config = sanitize(JSON.parse(readFileSync(configPath, 'utf-8')))
+      if (config.themeMode === 'system') {
+        config = { ...config, theme: resolveTheme('system') }
+      }
     }
   } catch (error) {
     console.warn('[store] 读取配置失败，使用默认配置', error)

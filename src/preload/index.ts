@@ -28,6 +28,7 @@ const api: RendererApi = {
   openFanqie: () => ipcRenderer.invoke(IPC.openFanqie),
   openBilibili: () => ipcRenderer.invoke(IPC.openBilibili),
   openSettings: () => ipcRenderer.invoke(IPC.openSettings),
+  openTutorial: () => ipcRenderer.invoke(IPC.tutorialOpen),
   setSearchEngine: (engine: SearchEngine, name: string, url: string) =>
     ipcRenderer.invoke(IPC.setSearchEngine, engine, name, url),
   setStartPage: (url: string) => ipcRenderer.invoke(IPC.setStartPage, url),
