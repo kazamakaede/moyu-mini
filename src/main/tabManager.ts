@@ -40,11 +40,14 @@ export class TabManager {
   private moveLayoutTimer: ReturnType<typeof setTimeout> | null = null
   private layoutAttempts = 0
   private audioMuted = true
+  private tutorialView: WebContentsView | null = null
+  private tutorialFailTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     private readonly win: BrowserWindow,
     private readonly onChange: () => void,
-    private readonly getTheme: () => Theme
+    private readonly getTheme: () => Theme,
+    private readonly onTutorialFailure: () => void = () => undefined
   ) {
     this.win.on('resize', () => {
       this.layout()
@@ -53,6 +56,10 @@ export class TabManager {
     this.win.on('show', () => this.layout())
     this.win.on('restore', () => this.layout())
     this.win.on('move', () => this.scheduleMoveLayout())
+    this.win.on('closed', () => {
+      this.tutorialView = null
+      this.clearTutorialFailTimer()
+    })
   }
 
   init(urls: string[], makeActive = true): void {
@@ -164,6 +171,88 @@ export class TabManager {
     this.activeId = id
     this.attachActive()
     this.onChange()
+  }
+
+  /** 全窗教程覆盖层：不进入 tabs 列表，关闭时恢复原活动标签。 */
+  showTutorial(): boolean {
+    if (!this.win || this.win.isDestroyed()) return false
+    if (this.tutorialView) {
+      this.win.contentView.addChildView(this.tutorialView)
+      this.tutorialView.webContents.focus()
+      return false
+    }
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, '../preload/tutorial.js'),
+        sandbox: false
+      }
+    })
+    view.setBackgroundColor(this.getTheme() === 'light' ? '#f7f8fa' : '#10141c')
+    const webContents = view.webContents
+    webContents.setBackgroundThrottling(false)
+    webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    webContents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+      // about:blank 被后续 loadURL 打断时会报 ERR_ABORTED，不能当成加载失败。
+      if (isMainFrame && code !== -3) this.failTutorial()
+    })
+    // 新视图会先加载 about:blank，不能直接用 once('did-finish-load') 清计时器。
+    const clearOnTutorialLoad = (): void => {
+      if (!webContents.getURL().includes('/tutorial.html')) return
+      this.clearTutorialFailTimer()
+      webContents.focus()
+    }
+    webContents.on('dom-ready', clearOnTutorialLoad)
+    webContents.on('did-finish-load', clearOnTutorialLoad)
+    this.tutorialView = view
+    this.tutorialFailTimer = setTimeout(() => this.failTutorial(), 15000)
+    this.win.contentView.addChildView(view)
+    this.layout()
+    void webContents
+      .loadURL(`${rendererPageUrl('tutorial')}?theme=${this.getTheme()}`)
+      .catch(() => this.failTutorial())
+    webContents.focus()
+    return true
+  }
+
+  hideTutorial(): boolean {
+    const view = this.tutorialView
+    if (!view) return false
+    this.tutorialView = null
+    this.clearTutorialFailTimer()
+    if (this.win && !this.win.isDestroyed()) {
+      try {
+        this.win.contentView.removeChildView(view)
+      } catch {
+        /* 未挂载 */
+      }
+    }
+    try {
+      view.webContents.close()
+    } catch {
+      /* 可能已销毁 */
+    }
+    this.attachActive()
+    return true
+  }
+
+  isTutorialOpen(): boolean {
+    return this.tutorialView !== null
+  }
+
+  focusActive(): void {
+    if (!this.win || this.win.isDestroyed()) return
+    this.activeRecord()?.view.webContents.focus()
+    this.win.focus()
+  }
+
+  private failTutorial(): void {
+    if (!this.tutorialView) return
+    this.onTutorialFailure()
+  }
+
+  private clearTutorialFailTimer(): void {
+    if (this.tutorialFailTimer) clearTimeout(this.tutorialFailTimer)
+    this.tutorialFailTimer = null
   }
 
   navigate(input: string): void {
@@ -394,6 +483,9 @@ export class TabManager {
         void tab.view.webContents.executeJavaScript(script).catch(() => undefined)
       }
     }
+    if (this.tutorialView) {
+      void this.tutorialView.webContents.executeJavaScript(script).catch(() => undefined)
+    }
   }
 
   private activeRecord(): TabRecord | null {
@@ -415,6 +507,7 @@ export class TabManager {
         /* 页面已销毁 */
       }
     }
+    if (this.tutorialView) this.win.contentView.addChildView(this.tutorialView)
     this.layout()
   }
 
@@ -434,6 +527,9 @@ export class TabManager {
     }
     // 所有视图保持同一尺寸，隐藏/被覆盖的标签也在后台按最终尺寸绘制。
     for (const tab of this.tabs) tab.view.setBounds(bounds)
+    if (this.tutorialView) {
+      this.tutorialView.setBounds({ x: 0, y: 0, width, height })
+    }
   }
 
   /** 跨显示器移动后 DPI 可能变化，停下再把活动视图按新窗口重设一次 */
@@ -487,7 +583,7 @@ export class TabManager {
   }
 }
 
-function rendererPageUrl(page: 'index' | 'reader' | 'start' | 'settings'): string {
+function rendererPageUrl(page: 'index' | 'reader' | 'start' | 'settings' | 'tutorial'): string {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) return `${devUrl}/${page}.html`
   return pathToFileURL(join(__dirname, `../renderer/${page}.html`)).toString()

@@ -1,7 +1,7 @@
-import { app, screen } from 'electron'
+import { app, nativeTheme, screen } from 'electron'
 import type { AppState, ReaderData, ReaderTabRef, Rect } from '../shared/types'
 import { IPC } from '../shared/ipc'
-import { flushConfig, getConfig, initStore, updateConfig } from './store'
+import { flushConfig, getConfig, initStore, resolveTheme, updateConfig } from './store'
 import { WindowController } from './windowController'
 import { TabManager } from './tabManager'
 import { AudioController } from './audioService'
@@ -29,6 +29,7 @@ function buildState(): AppState {
     stealthEnabled: config.stealthEnabled,
     windowBorderEnabled: config.windowBorderEnabled,
     theme: config.theme,
+    themeMode: config.themeMode,
     searchEngine: config.searchEngine,
     customSearchName: config.customSearchName,
     customSearchUrl: config.customSearchUrl,
@@ -59,6 +60,23 @@ function broadcast(): void {
   const state = buildState()
   win.webContents.send(IPC.stateChanged, state)
   tabs.sendToSettings(IPC.stateChanged, state)
+}
+
+function openTutorial(): void {
+  if (!tabs.showTutorial()) return
+  if (watcher) watcher.suspend()
+  controller.setTutorialActive(true)
+}
+
+function finishTutorial(): void {
+  if (tabs.hideTutorial()) {
+    if (watcher) watcher.resume()
+    controller.setTutorialActive(false)
+    controller.getWindow()?.focus()
+    tabs.focusActive()
+  }
+  updateConfig({ tutorialSeen: true })
+  flushConfig()
 }
 
 function readerKind(path: string): 'text' | 'epub' {
@@ -130,13 +148,19 @@ if (!gotLock) {
     const win = controller.getWindow()
     if (!win) return
 
-    tabs = new TabManager(win, () => broadcast(), () => getConfig().theme)
+    tabs = new TabManager(
+      win,
+      () => broadcast(),
+      () => getConfig().theme,
+      () => finishTutorial()
+    )
     fanqieDownload = new FanqieDownloadService(tabs, () => broadcast())
     audio = new AudioController(tabs, () => broadcast())
     // 标签必须等窗口尺寸应用完再初始化：SetWindowPos 与 WebContentsView 的
     // 创建/加载同时发生会触发 Chromium 偶发原生崩溃。
     void ready.then(() => {
       if (win.isDestroyed()) return
+      if (!getConfig().tutorialSeen) openTutorial()
       const restore = config.restoreTabsOnLaunch
       const restoreReaders = restore ? config.readerTabs : []
       const savedActive = restore ? config.activeTab : null
@@ -188,7 +212,9 @@ if (!gotLock) {
       audio,
       fanqieDownload,
       buildState,
-      onChange: () => broadcast()
+      onChange: () => broadcast(),
+      openTutorial: () => openTutorial(),
+      finishTutorial: () => finishTutorial()
     })
 
     createTray(() => {
@@ -210,6 +236,13 @@ if (!gotLock) {
     }
 
     screen.on('display-metrics-changed', () => controller.refresh())
+    nativeTheme.on('updated', () => {
+      if (getConfig().themeMode !== 'system') return
+      const theme = resolveTheme('system')
+      updateConfig({ theme })
+      tabs.applyTheme(theme)
+      broadcast()
+    })
     let quitting = false
     app.on('before-quit', (event) => {
       if (quitting) return

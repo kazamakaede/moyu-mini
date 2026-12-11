@@ -1,9 +1,10 @@
-import type { ReaderApi, RendererApi } from '../shared/types'
+import type { ReaderApi, RendererApi, TutorialApi } from '../shared/types'
 
 declare global {
   interface Window {
     api: RendererApi
     readerApi: ReaderApi
+    tutorialApi: TutorialApi
   }
 }
 

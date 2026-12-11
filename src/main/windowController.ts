@@ -26,6 +26,7 @@ export class WindowController {
   private vanishRect: Rect | null = null
   private suppressBoundsTracking = false
   private quitting = false
+  private tutorialActive = false
   private revealTimer: ReturnType<typeof setTimeout> | null = null
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
@@ -147,11 +148,17 @@ export class WindowController {
     return this.win?.isMinimized() ?? false
   }
 
+  /** 教程覆盖层期间强制不透明，结束后恢复用户设置的透明度。 */
+  setTutorialActive(active: boolean): void {
+    this.tutorialActive = active
+    this.refresh()
+  }
+
   refresh(): void {
     if (!this.win || this.win.isDestroyed()) return
     applySurface(this.win, {
       mode: this.mode,
-      opacity: this.deps.getOpacity(),
+      opacity: this.tutorialActive ? 1 : this.deps.getOpacity(),
       alwaysOnTop: this.deps.getAlwaysOnTop()
     })
   }

@@ -48,7 +48,7 @@ It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fan
 | Fanqie offline | One-click download as TXT, EPUB, or both; cache in the app data directory; repeat downloads fetch only new chapters |
 | Bilibili | Desktop layout scales to the window width; the login dialog scales to fit |
 | Audio | Sound only when the default output is headphones (or a manually approved device); one-click mute; muted by default on connect |
-| Appearance | Dark/light themes applied to the tab strip, toolbar, start page and reader |
+| Appearance | Dark / light / follow-system themes applied to the tab strip, toolbar, start page and reader |
 | Config | Window position, opacity, always-on-top, stealth, theme, tabs, progress and reader typography in `userData/config.json` |
 | Packaging | electron-builder produces an NSIS installer and a portable single exe |
 

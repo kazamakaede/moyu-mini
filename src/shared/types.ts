@@ -4,6 +4,8 @@ export type TabKind = 'web' | 'reader' | 'settings'
 
 export type Theme = 'dark' | 'light'
 
+export type ThemeMode = Theme | 'system'
+
 export type SearchEngine = 'bing' | 'google' | 'custom'
 
 export interface Rect {
@@ -93,6 +95,10 @@ export interface ReaderApi {
   onDataChanged(callback: () => void): () => void
 }
 
+export interface TutorialApi {
+  finish(): void
+}
+
 export interface AppState {
   mode: WindowMode
   opacity: number
@@ -100,6 +106,7 @@ export interface AppState {
   stealthEnabled: boolean
   windowBorderEnabled: boolean
   theme: Theme
+  themeMode: ThemeMode
   searchEngine: SearchEngine
   customSearchName: string
   customSearchUrl: string
@@ -128,11 +135,13 @@ export interface AppConfig {
   stealthEnabled: boolean
   windowBorderEnabled: boolean
   theme: Theme
+  themeMode: ThemeMode
   searchEngine: SearchEngine
   customSearchName: string
   customSearchUrl: string
   startPageUrl: string
   restoreTabsOnLaunch: boolean
+  tutorialSeen: boolean
   audioSafeDeviceLabel: string
   fanqieDownloaderPath: string
   fanqieSaveDir: string
@@ -159,11 +168,12 @@ export interface RendererApi {
   setOpacity(value: number): Promise<void>
   setAlwaysOnTop(value: boolean): Promise<void>
   setStealthEnabled(value: boolean): Promise<void>
-  setTheme(value: Theme): Promise<void>
+  setTheme(value: ThemeMode): Promise<void>
   openLocalFile(path?: string): Promise<boolean>
   openFanqie(): Promise<void>
   openBilibili(): Promise<void>
   openSettings(): Promise<void>
+  openTutorial(): Promise<void>
   setSearchEngine(engine: SearchEngine, name: string, url: string): Promise<void>
   setStartPage(url: string): Promise<void>
   setRestoreTabsOnLaunch(value: boolean): Promise<void>

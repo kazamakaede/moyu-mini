@@ -1,6 +1,6 @@
 import { dialog, ipcMain } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState, FanqieFormat } from '../shared/types'
+import type { AppState, FanqieFormat, ThemeMode } from '../shared/types'
 import type { WindowController } from './windowController'
 import type { TabManager } from './tabManager'
 import type { AudioController } from './audioService'
@@ -9,6 +9,7 @@ import { clampOpacity } from './surface'
 import {
   flushConfig,
   getConfig,
+  resolveTheme,
   sanitizeCustomSearchName,
   sanitizeCustomSearchUrl,
   sanitizeFanqieFormat,
@@ -34,6 +35,8 @@ export interface IpcDeps {
   fanqieDownload: FanqieDownloadService
   buildState: () => AppState
   onChange: () => void
+  openTutorial: () => void
+  finishTutorial: () => void
 }
 
 export function registerIpc(deps: IpcDeps): void {
@@ -95,8 +98,10 @@ export function registerIpc(deps: IpcDeps): void {
   })
 
   ipcMain.handle(IPC.setTheme, (_event, value: unknown) => {
-    const theme = value === 'light' ? 'light' : 'dark'
-    updateConfig({ theme })
+    const themeMode: ThemeMode =
+      value === 'system' ? 'system' : value === 'dark' ? 'dark' : 'light'
+    const theme = resolveTheme(themeMode)
+    updateConfig({ themeMode, theme })
     tabs.applyTheme(theme)
     onChange()
   })
@@ -136,6 +141,14 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle(IPC.openSettings, () => {
     tabs.openSettings()
+  })
+
+  ipcMain.handle(IPC.tutorialOpen, () => {
+    deps.openTutorial()
+  })
+
+  ipcMain.on(IPC.tutorialFinish, () => {
+    deps.finishTutorial()
   })
 
   ipcMain.handle(
