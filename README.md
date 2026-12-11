@@ -93,6 +93,7 @@ npm run typecheck   # tsc（node）+ vue-tsc（web）双端类型检查
 npm run build       # 构建到 out/
 npm run dist        # 打包 NSIS 安装包 + 免安装单文件到 dist/
 npm run dist:dir    # 只生成免安装目录（调试打包结果用）
+npm run release:cos # 上传安装包到 COS 并回写官网下载信息（需 .env）
 ```
 
 首次打包会下载 Electron 与 NSIS 组件。国内网络：
@@ -138,7 +139,7 @@ EPUB 解析使用 `jszip`、`linkedom` 和 `sanitize-html`；它们在 `electron
 - `main`：稳定线，只接收发布合并，带 tag。
 - `dev`：集成分支，保持可运行，没做完的功能不进 `dev`。
 - `feature/*`、`fix/*`：按模块从 `dev` 切出的短分支，完成后 PR 回 `dev`，合并后删除。
-- 发布：先合并 `dev → main`（发布 PR 用 merge commit，发布期间冻结 `dev`），在 `main` 上提交版本号并打 tag，再从 `main` 打包；最后把 `dev` 快进到 `main`，新分支从快进后的 `dev` 切。
+- 发布：先合并 `dev → main`（发布 PR 用 merge commit，发布期间冻结 `dev`），在 `main` 上提交版本号并打 tag，再从 `main` 打包；运行 `npm run release:cos` 上传安装包并回写 `site/index.html`，部署 `site/`；最后把 `dev` 快进到 `main`，新分支从快进后的 `dev` 切。
 - 功能/修复 PR 的 base 选 `dev`；发布 PR 是 `dev → main`。发布后不要把 `main` 合回 `dev`。
 
 ## 里程碑
