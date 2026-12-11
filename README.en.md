@@ -33,7 +33,7 @@ moyu-mini is a transparent mini browser for Windows 11. It puts web pages, Bilib
 
 Each tab is a separate `WebContentsView` with its own browsing context. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
 
-It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, and v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option.
+It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, and v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback.
 
 ## Features
 
@@ -50,6 +50,7 @@ It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fan
 | Audio | Sound only when the default output is headphones (or a manually approved device); one-click mute; muted by default on connect |
 | Appearance | Dark / light / follow-system themes applied to the tab strip, toolbar, start page and reader |
 | Config | Window position, opacity, always-on-top, stealth, theme, tabs, progress and reader typography in `userData/config.json` |
+| Updates | Check for updates in Settings; a red dot on the settings icon when one is available; optional background download and install on quit; GitHub Releases first, COS fallback |
 | Packaging | electron-builder produces an NSIS installer and a portable single exe |
 
 ## Fanqie offline reading
@@ -128,6 +129,7 @@ Key modules:
 | `fanqie/epubParser.ts` | EPUB spine parsing, text sanitizing, TXT derivation |
 | `audioService.ts` | Headphone-aware muting and safe output devices |
 | `readerService.ts` | Local TXT/MD/LOG/EPUB reading, chapter splitting and size limits |
+| `updateService.ts` | Update checks: GitHub Releases primary, COS fallback, download and install |
 | `store.ts` | Read, sanitize, debounce and atomically write `userData/config.json` |
 
 EPUB parsing uses `jszip`, `linkedom` and `sanitize-html`. They are excluded from externalization in `electron.vite.config.ts` and inlined into the main bundle, so the installer does not need to ship those `node_modules`.
@@ -145,6 +147,7 @@ EPUB parsing uses `jszip`, `linkedom` and `sanitize-html`. They are excluded fro
 - Windows 11 x64 only.
 - Fanqie and Bilibili page structures and anti-bot rules change over time; adapters may need updates.
 - Fanqie offline downloads support publicly readable books only; VIP/login-only books fail, and you must provide the Windows executable of Tomato-Novel-Downloader yourself.
+- The portable build cannot auto-update; download the new version manually.
 - The first EPUB implementation renders text and basic formatting only; covers and illustrations are not shown.
 - The project ships no accounts, cookies or content. Follow the terms of service of the sites you use.
 

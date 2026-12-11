@@ -10,7 +10,7 @@ npm run build      # 构建到 out/
 npm run typecheck  # tsc（node）+ vue-tsc（web）双端类型检查
 npm run dist       # 打包 NSIS 安装包 + portable 单文件到 dist/
 npm run dist:dir   # 只出免安装目录（调试打包用）
-npm run release:cos # 上传当前版本到 COS 并回写 site/index.html（需要 .env）
+npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，并回写 site/index.html（需要 .env）
 ```
 
 国内网络 Electron/NSIS 下载失败时加镜像：
@@ -100,5 +100,5 @@ npm run release:cos # 上传当前版本到 COS 并回写 site/index.html（需�
 
 ## 里程碑
 
-- M0 骨架、M2 本地阅读器（TXT/MD/LOG + EPUB 正文）、M4 打包已完成；番茄离线下载与阅读标签恢复随 v0.1.3 完成，窗口尺寸记忆、阅读器优先恢复、平滑滚动与切章动画随 v0.1.4 完成，首次切换标签与托盘唤回的闪烁修复随 v0.1.5 完成，首次启动使用教程与跟随系统主题随 v0.1.6 完成。
+- M0 骨架、M2 本地阅读器（TXT/MD/LOG + EPUB 正文）、M4 打包已完成；番茄离线下载与阅读标签恢复随 v0.1.3 完成，窗口尺寸记忆、阅读器优先恢复、平滑滚动与切章动画随 v0.1.4 完成，首次切换标签与托盘唤回的闪烁修复随 v0.1.5 完成，首次启动使用教程与跟随系统主题随 v0.1.6 完成，检查更新（GitHub 主源、COS 兜底）随 v0.1.7 完成。
 - M1（标签拖拽排序、快捷键、隐身延迟可调、UA 覆盖）与 M3 的 MC 独立小窗（koffi + user32 枚举窗口）未做；EPUB 封面/插图、下载器内置分发也暂未做。
