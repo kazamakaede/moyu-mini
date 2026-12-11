@@ -1,0 +1,154 @@
+<p align="center">
+  <img src="./build/icon.png" alt="MOYU-MINI" width="128" />
+</p>
+
+<h1 align="center">MOYU-MINI</h1>
+
+<p align="center">
+  A lighter, stealthier mini browser for Windows 11.
+</p>
+
+<p align="center">
+  <a href="./README.md">简体中文</a> | English
+</p>
+
+<p align="center">
+  <a href="https://moyu.liaoym.cloud"><img alt="Website" src="https://img.shields.io/badge/Website-moyu.liaoym.cloud-2f7cf6?logo=googlechrome&logoColor=white" /></a>
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-blue.svg" /></a>
+  <img alt="Electron" src="https://img.shields.io/badge/Electron-45-47848f?logo=electron&logoColor=white" />
+  <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white" />
+  <img alt="Windows" src="https://img.shields.io/badge/Platform-Windows%2011-0078d4?logo=windows&logoColor=white" />
+</p>
+
+<p align="center">
+  <a href="https://moyu.liaoym.cloud">
+    <img src="./.github/assets/download-en.svg" alt="Download MOYU-MINI" />
+  </a>
+</p>
+
+## Overview
+
+moyu-mini is a transparent mini browser for Windows 11. It puts web pages, Bilibili, Fanqie novels and local books into a frameless, pinnable window that can vanish in one move: park it in a corner, move the cursor away, and the whole window fades to zero opacity and becomes click-through. Move the cursor back and it returns.
+
+Each tab is a separate `WebContentsView` with its own browsing context. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
+
+It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, and v0.1.5 fixed flicker on first tab switches and tray restore.
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| Window | Frameless transparent window, 5%–100% opacity, always on top, rounded corners, tray resident, hidden from the taskbar |
+| Stealth | Fades to zero opacity and becomes click-through 100ms after the cursor leaves; restores when it returns; pauses web media |
+| Tabs | One `WebContentsView` per tab; pop-up links become in-app tabs; restores web and reader tabs on launch |
+| Navigation | Address bar for URLs or searches, back/forward/reload, custom search engine and start page |
+| Reading | TXT/MD/LOG/EPUB with automatic chapters, per-file progress, adjustable font size and line height |
+| Fanqie | Toolbar shortcut to the bookshelf; desktop layout for shelf/store, mobile UA for reader pages; width-aware zoom |
+| Fanqie offline | One-click download as TXT, EPUB, or both; cache in the app data directory; repeat downloads fetch only new chapters |
+| Bilibili | Desktop layout scales to the window width; the login dialog scales to fit |
+| Audio | Sound only when the default output is headphones (or a manually approved device); one-click mute; muted by default on connect |
+| Appearance | Dark/light themes applied to the tab strip, toolbar, start page and reader |
+| Config | Window position, opacity, always-on-top, stealth, theme, tabs, progress and reader typography in `userData/config.json` |
+| Packaging | electron-builder produces an NSIS installer and a portable single exe |
+
+## Fanqie offline reading
+
+Fanqie's website may push you to its mobile app halfway through a book. This feature hands the current book to a local [Tomato-Novel-Downloader](https://github.com/zhongbai2333/Tomato-Novel-Downloader) and opens the result in the built-in reader:
+
+1. In Settings → Fanqie download, choose `TomatoNovelDownloader.exe`, an output directory and a default format.
+2. On a Fanqie book detail or reader page, click the download button in the toolbar.
+3. Choose TXT, EPUB, or both. "Both" downloads EPUB once and derives TXT from it.
+
+The downloader keeps its resumable cache in `%APPDATA%\moyu-mini\fanqie-cache`; finished books are copied to the output directory under the original title. Repeat downloads only fetch new chapters and overwrite the same output files. Reading progress is stored per file path. Only publicly readable books are supported; VIP or login-only books will fail. The downloader is a separate MIT-licensed third-party project and is not bundled with moyu-mini.
+
+## Platform
+
+| Platform | Requirement | Package |
+| --- | --- | --- |
+| Windows | Windows 11, x64 | NSIS installer, portable single exe |
+
+The project is developed and tested on Windows 11 only. Other platforms are unverified.
+
+## Development
+
+Requires Node.js 22 or newer (developed with Node 24 / npm 11).
+
+```bash
+npm install
+npm run dev
+```
+
+If the Electron binary download fails on a restricted network, set a mirror first:
+
+```bash
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
+```
+
+Common commands:
+
+```bash
+npm run dev         # development mode (electron-vite, renderer HMR)
+npm run typecheck   # tsc (node) + vue-tsc (web)
+npm run build       # build to out/
+npm run dist        # package the NSIS installer + portable exe into dist/
+npm run dist:dir    # build the unpacked directory only (for debugging)
+```
+
+The first package run downloads Electron and NSIS components. On a restricted network:
+
+```bash
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ \
+ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ \
+npm run dist
+```
+
+Artifacts are written as `dist/MOYU-MINI-<version>-setup.exe` (installer) and `dist/MOYU-MINI-<version>-portable.exe` (portable).
+
+## Architecture
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/main` | Main process: window and stealth, tabs, IPC, config persistence, tray, Fanqie/Bilibili adaptation, reader file access, audio device checks |
+| `src/main/fanqie` | Fanqie downloads: downloader process and API, book ID resolution, EPUB parsing, download orchestration |
+| `src/preload` | Two bridges: `window.api` (browser chrome) and `window.readerApi` (reader) |
+| `src/renderer` | Four entry points: browser chrome, blank start page, TXT/EPUB reader, settings |
+| `src/shared` | IPC channels, `AppState` / `AppConfig` types, size and range constants |
+
+Key modules:
+
+| Module | Role |
+| --- | --- |
+| `windowController.ts` | Frameless transparent window, always-on-top, dragging, rounded corners, show/hide |
+| `tabManager.ts` | One `WebContentsView` per tab; views stay attached and laid out, switching only changes stacking; site zoom and reader tabs |
+| `stealthWatcher.ts` | Polls the cursor every 50ms; hides after 100ms outside; restores on return |
+| `fanqieService.ts` / `pageScripts.ts` | Fanqie UA switching and page fitting, Bilibili login scaling, reader font controls |
+| `fanqie/downloadService.ts` | Downloader lifecycle, task progress, cache and artifact export |
+| `fanqie/epubParser.ts` | EPUB spine parsing, text sanitizing, TXT derivation |
+| `audioService.ts` | Headphone-aware muting and safe output devices |
+| `readerService.ts` | Local TXT/MD/LOG/EPUB reading, chapter splitting and size limits |
+| `store.ts` | Read, sanitize, debounce and atomically write `userData/config.json` |
+
+EPUB parsing uses `jszip`, `linkedom` and `sanitize-html`. They are excluded from externalization in `electron.vite.config.ts` and inlined into the main bundle, so the installer does not need to ship those `node_modules`.
+
+## Branching and releases
+
+- `main`: stable line; only release merges, always tagged.
+- `dev`: integration branch; must stay runnable; unfinished work does not enter `dev`.
+- `feature/*`, `fix/*`: short-lived module branches cut from `dev`, merged back with a PR and deleted.
+- Release: merge `dev → main` with a merge commit (freeze `dev` during the release), commit the version bump and tag on `main`, package from `main`, then fast-forward `dev` to `main`.
+- Feature/fix PRs target `dev`; release PRs are `dev → main`. Never merge `main` back into `dev` after a release.
+
+## Known limitations
+
+- Windows 11 x64 only.
+- Fanqie and Bilibili page structures and anti-bot rules change over time; adapters may need updates.
+- Fanqie offline downloads support publicly readable books only; VIP/login-only books fail, and you must provide the Windows executable of Tomato-Novel-Downloader yourself.
+- The first EPUB implementation renders text and basic formatting only; covers and illustrations are not shown.
+- The project ships no accounts, cookies or content. Follow the terms of service of the sites you use.
+
+## License
+
+[MIT](./LICENSE)
+
+This English README is a condensed mirror. The [Chinese README](./README.md) is the primary reference.
