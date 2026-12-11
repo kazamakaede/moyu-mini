@@ -6,3 +6,5 @@ dist/
 /.playwright-mcp/
 .idea
 /.test-tools/
+.env
+.env.local
