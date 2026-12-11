@@ -33,7 +33,7 @@ moyu-mini is a transparent mini browser for Windows 11. It puts web pages, Bilib
 
 Each tab is a separate `WebContentsView` with its own browsing context. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
 
-It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, and v0.1.5 fixed flicker on first tab switches and tray restore.
+It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, and v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option.
 
 ## Features
 
