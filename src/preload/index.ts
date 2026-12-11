@@ -29,6 +29,11 @@ const api: RendererApi = {
   openBilibili: () => ipcRenderer.invoke(IPC.openBilibili),
   openSettings: () => ipcRenderer.invoke(IPC.openSettings),
   openTutorial: () => ipcRenderer.invoke(IPC.tutorialOpen),
+  checkForUpdates: () => ipcRenderer.invoke(IPC.updateCheck),
+  downloadUpdate: () => ipcRenderer.invoke(IPC.updateDownload),
+  installUpdate: () => ipcRenderer.send(IPC.updateInstall),
+  setAutoUpdate: (value: boolean) => ipcRenderer.invoke(IPC.updateSetAuto, value),
+  openUpdatePage: () => ipcRenderer.invoke(IPC.updateOpenPage),
   setSearchEngine: (engine: SearchEngine, name: string, url: string) =>
     ipcRenderer.invoke(IPC.setSearchEngine, engine, name, url),
   setStartPage: (url: string) => ipcRenderer.invoke(IPC.setStartPage, url),

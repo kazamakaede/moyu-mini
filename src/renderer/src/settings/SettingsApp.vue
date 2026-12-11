@@ -50,6 +50,75 @@ const fanqieFormat = computed(() => state.value?.fanqieFormat ?? 'epub')
 const fanqieProbing = ref(false)
 const fanqieProbeState = ref<{ ok: boolean; message: string } | null>(null)
 
+const updateInfo = computed(() => state.value?.update ?? null)
+const currentVersion = computed(() => updateInfo.value?.currentVersion ?? '')
+const updateBusy = computed(
+  () => updateInfo.value?.status === 'checking' || updateInfo.value?.status === 'downloading'
+)
+const updateDownloadable = computed(
+  () => updateInfo.value?.status === 'available' && !updateInfo.value.portable
+)
+const updateDownloaded = computed(() => updateInfo.value?.status === 'downloaded')
+const updatePortableAvailable = computed(
+  () => updateInfo.value?.status === 'available' && updateInfo.value.portable
+)
+const autoUpdateAvailable = computed(
+  () => !!updateInfo.value && updateInfo.value.supported && !updateInfo.value.portable
+)
+const updateSourceLabel = computed(() => {
+  switch (updateInfo.value?.source) {
+    case 'github':
+      return '更新源：GitHub'
+    case 'cos':
+      return '更新源：COS（GitHub 不可用时的兜底）'
+    case 'custom':
+      return '更新源：自定义'
+    default:
+      return ''
+  }
+})
+const updateStatus = computed(() => {
+  const info = updateInfo.value
+  if (!info) return ''
+  if (!info.supported) return '开发模式不检查更新'
+  switch (info.status) {
+    case 'checking':
+      return '正在检查…'
+    case 'available':
+      return `发现新版本 v${info.latestVersion}`
+    case 'downloading':
+      return `正在下载 ${info.progress}%`
+    case 'downloaded':
+      return `新版本 v${info.latestVersion} 已下载`
+    case 'up-to-date':
+      return '已是最新版本'
+    case 'error':
+      return '检查失败'
+    default:
+      return '尚未检查'
+  }
+})
+
+function checkUpdates(): void {
+  void api.checkForUpdates()
+}
+
+function downloadUpdate(): void {
+  void api.downloadUpdate()
+}
+
+function installUpdate(): void {
+  api.installUpdate()
+}
+
+function openUpdatePage(): void {
+  void api.openUpdatePage()
+}
+
+function toggleAutoUpdate(event: Event): void {
+  void api.setAutoUpdate((event.target as HTMLInputElement).checked)
+}
+
 function setTheme(theme: ThemeMode): void {
   void api.setTheme(theme)
 }
@@ -350,6 +419,58 @@ function openTutorial(): void {
         启动时恢复上次标签
       </label>
       <p class="hint">关闭后，启动时直接打开起始页；新标签仍会打开起始页。</p>
+    </section>
+
+    <section class="section">
+      <h2>更新</h2>
+      <div class="row">
+        <span class="label">当前版本</span>
+        <span class="path">v{{ currentVersion }}</span>
+        <button
+          class="btn ghost"
+          :disabled="!updateInfo?.supported || updateBusy || updateDownloaded"
+          @click="checkUpdates"
+        >
+          {{ updateInfo?.status === 'checking' ? '检查中…' : '检查更新' }}
+        </button>
+      </div>
+      <div class="row">
+        <span class="label">状态</span>
+        <span class="path">{{ updateStatus }}</span>
+        <button v-if="updateDownloadable" class="btn" @click="downloadUpdate">
+          下载更新
+        </button>
+        <button v-else-if="updateDownloaded" class="btn" @click="installUpdate">
+          重启并安装
+        </button>
+        <button
+          v-else-if="updatePortableAvailable"
+          class="btn"
+          @click="openUpdatePage"
+        >
+          打开发布页
+        </button>
+      </div>
+      <p v-if="updateSourceLabel" class="hint">{{ updateSourceLabel }}</p>
+      <p v-if="updateInfo?.error" class="error">{{ updateInfo.error }}</p>
+      <label class="check block" :class="{ disabled: !autoUpdateAvailable }">
+        <input
+          type="checkbox"
+          :disabled="!autoUpdateAvailable"
+          :checked="state?.autoUpdate ?? false"
+          @change="toggleAutoUpdate"
+        />
+        自动下载更新，退出应用时安装
+      </label>
+      <p class="hint">
+        勾选后会在后台下载新版本，退出应用时自动安装；也可以在设置里随时重启安装。
+      </p>
+      <p v-if="updateInfo && !updateInfo.supported" class="hint">
+        当前是开发版本，不检查更新。
+      </p>
+      <p v-else-if="updateInfo?.portable" class="hint">
+        免安装版不支持自动更新，请从发布页下载新版本。
+      </p>
     </section>
 
     <section class="section">

@@ -5,7 +5,9 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   main: {
     plugins: [
-      externalizeDepsPlugin({ exclude: ['jszip', 'linkedom', 'sanitize-html'] })
+      externalizeDepsPlugin({
+        exclude: ['jszip', 'linkedom', 'sanitize-html', 'electron-updater']
+      })
     ],
     resolve: {
       alias: { '@shared': resolve('src/shared') }

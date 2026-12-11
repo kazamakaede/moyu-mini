@@ -149,6 +149,19 @@ button {
   place-items: center;
   font-size: 14px;
   flex: 0 0 auto;
+  position: relative;
+}
+
+.update-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  box-shadow: 0 0 0 2px var(--chrome-bg-strong);
+  pointer-events: none;
 }
 
 .icon:hover:not(:disabled) {

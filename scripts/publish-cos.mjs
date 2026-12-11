@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -99,6 +100,25 @@ function head(key) {
   })
 }
 
+function putText(key, body, contentType) {
+  return new Promise((resolvePut, reject) => {
+    cos.putObject(
+      {
+        Bucket: COS_BUCKET,
+        Region: COS_REGION,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: 'no-cache'
+      },
+      (error, data) => {
+        if (error) reject(error)
+        else resolvePut(data)
+      }
+    )
+  })
+}
+
 console.log(`上传到 cos://${COS_BUCKET}/${COS_PREFIX}/${version}/`)
 for (const artifact of artifacts) {
   await upload(artifact.path, keyFor(artifact), artifact.id)
@@ -113,6 +133,35 @@ await writeFile(
 )
 await upload(sumsPath, `${COS_PREFIX}/${version}/SHA256SUMS.txt`, 'SHA256SUMS')
 console.log('  SHA256SUMS.txt 上传完成')
+
+// 更新清单最后上传，避免客户端在安装包没传完时看到新版本。
+const latestPath = join(distDir, 'latest.yml')
+const latestSource = await readFile(latestPath, 'utf8').catch(() => null)
+if (!latestSource) {
+  console.error('找不到 dist/latest.yml，请确认 package.json 的 build.publish 已配置')
+  console.error('并重新运行 npm run dist')
+  process.exit(1)
+}
+const setupArtifact = artifacts.find((artifact) => artifact.id === 'setup')
+const latestYml = latestSource.replaceAll(
+  setupArtifact.name,
+  `${version}/${setupArtifact.name}`
+)
+const latestKey = `${COS_PREFIX}/latest.yml`
+await putText(latestKey, latestYml, 'text/yaml; charset=utf-8')
+const latestResult = await head(latestKey)
+console.log(`  latest.yml 上传完成  HTTP ${latestResult.statusCode}`)
+
+// GitHub 是自动更新的主源，清单必须作为 Release 资产存在；发布 Release 前上传。
+try {
+  execFileSync('gh', ['release', 'upload', `v${version}`, latestPath, '--clobber'], {
+    stdio: 'inherit'
+  })
+  console.log('  latest.yml 已上传到 GitHub Release')
+} catch {
+  console.warn('  latest.yml 上传 GitHub 失败，请手动执行：')
+  console.warn(`  gh release upload v${version} dist/latest.yml --clobber`)
+}
 
 let html = await readFile(siteHtml, 'utf8')
 html = html.replace(/\?v=\d+\.\d+\.\d+/g, `?v=${version}`)
@@ -142,4 +191,8 @@ await writeFile(siteHtml, html)
 console.log(`site/index.html 已更新到 v${version}`)
 console.log('下载地址：')
 for (const artifact of artifacts) console.log(`  ${urlFor(artifact)}`)
+console.log('更新清单：')
+console.log(
+  `  https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com/${COS_PREFIX}/latest.yml`
+)
 console.log('下一步：把 site/ 部署到服务器 /var/www/moyu')

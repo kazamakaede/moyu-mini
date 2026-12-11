@@ -8,6 +8,7 @@ import { AudioController } from './audioService'
 import { FanqieDownloadService } from './fanqie/downloadService'
 import { StealthWatcher } from './stealthWatcher'
 import { registerIpc } from './ipcHandlers'
+import { UpdateService } from './updateService'
 import { createTray, destroyTray, isTrayCreated } from './tray'
 import { installFanqieUserAgent } from './fanqieService'
 import { readBookFile } from './readerService'
@@ -18,6 +19,7 @@ let tabs!: TabManager
 let audio!: AudioController
 let fanqieDownload!: FanqieDownloadService
 let watcher!: StealthWatcher
+let updates!: UpdateService
 let restoringReaderTabs = false
 
 function buildState(): AppState {
@@ -35,6 +37,7 @@ function buildState(): AppState {
     customSearchUrl: config.customSearchUrl,
     startPageUrl: config.startPageUrl,
     restoreTabsOnLaunch: config.restoreTabsOnLaunch,
+    autoUpdate: config.autoUpdate,
     ...audio.getState(),
     fanqieDownload: fanqieDownload.getState(),
     fanqieDownloaderPath: config.fanqieDownloaderPath,
@@ -43,7 +46,8 @@ function buildState(): AppState {
     tabs: tabs.list(),
     activeTabId: tabs.getActiveId(),
     canGoBack: tabs.canGoBack(),
-    canGoForward: tabs.canGoForward()
+    canGoForward: tabs.canGoForward(),
+    update: updates.getState()
   }
 }
 
@@ -156,6 +160,10 @@ if (!gotLock) {
     )
     fanqieDownload = new FanqieDownloadService(tabs, () => broadcast())
     audio = new AudioController(tabs, () => broadcast())
+    updates = new UpdateService(
+      () => broadcast(),
+      () => getConfig().autoUpdate
+    )
     // 标签必须等窗口尺寸应用完再初始化：SetWindowPos 与 WebContentsView 的
     // 创建/加载同时发生会触发 Chromium 偶发原生崩溃。
     void ready.then(() => {
@@ -194,6 +202,7 @@ if (!gotLock) {
         if (tabs.list().length === 0) tabs.create('')
         broadcast()
       }
+      updates.start()
     })
 
     watcher = new StealthWatcher({
@@ -214,7 +223,8 @@ if (!gotLock) {
       buildState,
       onChange: () => broadcast(),
       openTutorial: () => openTutorial(),
-      finishTutorial: () => finishTutorial()
+      finishTutorial: () => finishTutorial(),
+      updates
     })
 
     createTray(() => {
@@ -229,6 +239,7 @@ if (!gotLock) {
         audio,
         fanqieDownload,
         watcher,
+        updates,
         screen,
         getConfig,
         isTrayCreated

@@ -190,6 +190,11 @@ body {
   margin: 4px 0 8px;
 }
 
+.check.disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .check input {
   accent-color: var(--settings-accent);
 }

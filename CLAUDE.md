@@ -18,13 +18,13 @@ npm run release:cos # 上传当前版本到 COS 并回写 site/index.html（需�
 
 ## 目录
 
-- `src/main/` 主进程：`index.ts` 入口（单实例锁、广播 AppState、恢复阅读标签）、`windowController.ts` 窗口/隐身/圆角/显隐、`nativeWindow.ts` 物理像素窗口矩形（koffi/user32）、`tabManager.ts` 标签（WebContentsView）、`ipcHandlers.ts` 全部 IPC handler、`store.ts` 配置持久化、`stealthWatcher.ts` 光标轮询、`tray.ts` 托盘、`surface.ts` 窗口属性、`fanqieService.ts` 番茄 UA、`pageScripts.ts` 注入脚本、`readerService.ts` 本地书籍读取、`audioService.ts` 耳机感知静音、`media.ts` 暂停媒体脚本。
+- `src/main/` 主进程：`index.ts` 入口（单实例锁、广播 AppState、恢复阅读标签）、`windowController.ts` 窗口/隐身/圆角/显隐、`nativeWindow.ts` 物理像素窗口矩形（koffi/user32）、`tabManager.ts` 标签（WebContentsView）、`ipcHandlers.ts` 全部 IPC handler、`store.ts` 配置持久化、`stealthWatcher.ts` 光标轮询、`tray.ts` 托盘、`surface.ts` 窗口属性、`fanqieService.ts` 番茄 UA、`pageScripts.ts` 注入脚本、`readerService.ts` 本地书籍读取、`audioService.ts` 耳机感知静音、`media.ts` 暂停媒体脚本、`updateService.ts` 检查/下载/安装更新。
 - `src/main/fanqie/` 番茄离线下载：`downloaderProcess.ts` 拉起/停止下载器、`downloaderApi.ts` HTTP 客户端、`bookResolver.ts` 当前书识别、`epubParser.ts` EPUB 解析与 TXT 派生、`downloadService.ts` 任务状态机与成品导出。
 - `src/preload/` 两套桥：`index.ts` 暴露 `window.api`（主窗口），`reader.ts` 暴露 `window.readerApi`（阅读器）。
 - `src/renderer/` 四个入口页面（electron.vite.config.ts 注册）：`index.html` 浏览器 chrome（TabStrip + Toolbar + FanqieDownloadPanel）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器、`settings.html` 设置页。
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
 - `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包存放在 COS 桶 `moyu-mini-1456579384` 的 `moyu-mini/<版本>/` 下，`npm run release:cos` 负责上传并回写下载链接、SHA256、大小和版本参数。
-- `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。
+- `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，最后上传改写路径后的 `latest.yml` 到 COS，并把原版 `latest.yml` 上传到 GitHub Release，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。
 
 ## 架构要点
 
@@ -35,6 +35,7 @@ npm run release:cos # 上传当前版本到 COS 并回写 site/index.html（需�
 - **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条、阅读标签最多 20 条、书名映射最多 300 条）。
 - **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。
 - **起始页与网页背景**：空 URL 的标签加载 `start.html`，主题经 query 传给页面；网页标签按正常浏览器显示自带背景，视图用主题色打底，避免加载首帧透出桌面。
+- **检查更新**：安装版（NSIS）用 `electron-updater` 的 generic provider，优先读 GitHub Release 的 `latest.yml`（`/releases/latest/download/`）；启动时探测 GitHub，失败或缺清单时切到 COS 根路径的 `latest.yml`，GitHub 下载失败也会切 COS。启动 5 秒后静默检查一次、之后每 6 小时一次；发现新版本在工具栏设置图标显示红点，设置页可手动下载、重启安装；开启自动更新后在后台下载、退出应用时静默安装。portable 只检查不安装，开发模式不检查。electron-updater 通过 `externalizeDepsPlugin` 的 `exclude` 打进主进程 bundle（`build.files` 只带 koffi）。
 
 ## 工具栏与标签栏
 
@@ -89,8 +90,8 @@ npm run release:cos # 上传当前版本到 COS 并回写 site/index.html（需�
 - 合并前先把 `dev` 合进自己的子分支解决冲突（尤其是 `tabManager.ts`、`styles.css` 这类共用文件）。
 - **发布流程（0.1.2 流程）**：
   1. 开 `dev → main` 的 PR 并合并；**必须用 Create a merge commit**，不要 squash/rebase，否则 `dev` 的提交不在 `main` 历史里，后面无法快进；
-  2. 在 `main` 上提交 `Bump version to x.y.z`（package.json / lock、README.md / README.en.md、CLAUDE），在该提交上打 tag `vx.y.z`，从 `main` 打包；
-  3. 运行 `npm run release:cos` 上传安装包到 COS 并回写 `site/index.html`，提交站点更新，把 `site/` 部署到 `/var/www/moyu`；
+  2. 在 `main` 上提交 `Bump version to x.y.z`（package.json / lock、README.md / README.en.md、CLAUDE），在该提交上打 tag `vx.y.z`，从 `main` 打包；创建 GitHub Release（保持 draft），上传安装包、番茄下载器、许可证和 SHA256SUMS，先不要发布；
+  3. 运行 `npm run release:cos` 上传安装包和改写路径后的 `latest.yml` 到 COS，并把原版 `latest.yml` 传到 GitHub Release；确认资产齐全后发布 Release，再回写 `site/index.html`、提交站点更新并把 `site/` 部署到 `/var/www/moyu`；
   4. `git checkout dev && git merge --ff-only main`，把 `dev` 快进到发布提交；
   5. 新功能/修复分支从快进后的 `dev` 切。
 - **发布期间冻结 `dev`**：从发布 PR 合并到 `dev` 快进完成之间不要再提交，否则 `git merge --ff-only main` 会失败，只能把 `main` 合回 `dev`。
