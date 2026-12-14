@@ -22,24 +22,10 @@
   --settings-scroll: rgba(20, 28, 40, 0.18);
 }
 
-html,
-body,
-#app {
-  margin: 0;
-  height: 100%;
-  background: var(--settings-bg);
-  color: var(--settings-text);
-}
-
-body {
-  overflow: hidden;
-  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  font-size: 13px;
-}
-
-* {
-  box-sizing: border-box;
-}
+@scope (.settings-page) {
+  * {
+    box-sizing: border-box;
+  }
 
 .settings {
   height: 100%;
@@ -230,4 +216,5 @@ body {
   margin: 2px 0 6px 82px;
   color: var(--settings-error);
   font-size: 11px;
+}
 }

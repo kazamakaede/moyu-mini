@@ -20,13 +20,14 @@ function sync(next: AppState): void {
 }
 
 onMounted(async () => {
+  // 先订阅再取快照，避免打开设置期间的广播被丢掉。
+  unsubscribe = api.onStateChanged(sync)
   const initial = await api.getState()
   sync(initial)
   engine.value = initial.searchEngine
   customName.value = initial.customSearchName
   customUrl.value = initial.customSearchUrl
   startPage.value = initial.startPageUrl
-  unsubscribe = api.onStateChanged(sync)
 })
 
 onBeforeUnmount(() => {

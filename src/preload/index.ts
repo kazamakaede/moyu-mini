@@ -1,7 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState, AudioOutput, FanqieFormat, RendererApi, SearchEngine } from '../shared/types'
+import type {
+  AppState,
+  AudioOutput,
+  FanqieFormat,
+  RendererApi,
+  SearchEngine,
+  TutorialApi
+} from '../shared/types'
 
 const api: RendererApi = {
   getState: () => ipcRenderer.invoke(IPC.getState) as Promise<AppState>,
@@ -53,7 +60,15 @@ const api: RendererApi = {
   fanqieShowError: () => ipcRenderer.invoke(IPC.fanqieShowError),
   startWindowDrag: () => ipcRenderer.send(IPC.startWindowDrag),
   endWindowDrag: () => ipcRenderer.send(IPC.endWindowDrag),
-  closeWindow: () => ipcRenderer.invoke(IPC.close)
+  closeWindow: () => ipcRenderer.invoke(IPC.close),
+  registerTabView: (tabId: number, webContentsId: number) =>
+    ipcRenderer.send(IPC.tabRegisterView, tabId, webContentsId),
+  uiReady: () => ipcRenderer.send(IPC.appUiReady)
+}
+
+const tutorialApi: TutorialApi = {
+  finish: () => ipcRenderer.send(IPC.tutorialFinish)
 }
 
 contextBridge.exposeInMainWorld('api', api)
+contextBridge.exposeInMainWorld('tutorialApi', tutorialApi)

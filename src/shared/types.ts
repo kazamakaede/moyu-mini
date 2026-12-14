@@ -1,6 +1,6 @@
 export type WindowMode = 'expanded' | 'vanished'
 
-export type TabKind = 'web' | 'reader' | 'settings'
+export type TabKind = 'web' | 'reader'
 
 export type Theme = 'dark' | 'light'
 
@@ -149,6 +149,9 @@ export interface AppState {
   activeTabId: number | null
   canGoBack: boolean
   canGoForward: boolean
+  settingsOpen: boolean
+  tutorialOpen: boolean
+  readerPreloadUrl: string
   update: UpdateState
 }
 
@@ -223,4 +226,6 @@ export interface RendererApi {
   startWindowDrag(): void
   endWindowDrag(): void
   closeWindow(): Promise<void>
+  registerTabView(tabId: number, webContentsId: number): void
+  uiReady(): void
 }

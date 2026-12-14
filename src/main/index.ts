@@ -1,4 +1,6 @@
-import { app, nativeTheme, screen } from 'electron'
+import { app, ipcMain, nativeTheme, screen } from 'electron'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { AppState, ReaderData, ReaderTabRef, Rect } from '../shared/types'
 import { IPC } from '../shared/ipc'
 import { flushConfig, getConfig, initStore, resolveTheme, updateConfig } from './store'
@@ -21,6 +23,30 @@ let fanqieDownload!: FanqieDownloadService
 let watcher!: StealthWatcher
 let updates!: UpdateService
 let restoringReaderTabs = false
+const readerPreloadUrl = pathToFileURL(join(__dirname, '../preload/reader.js')).toString()
+
+// 原型测试用：让 preview 构建可以和已安装版本同时运行，互不抢单实例锁。
+if (process.env['MOYU_USER_DATA']) {
+  app.setPath('userData', process.env['MOYU_USER_DATA'])
+}
+
+let resolveUiReady: (() => void) | null = null
+ipcMain.on(IPC.appUiReady, () => resolveUiReady?.())
+
+function waitForUiReady(): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (resolveUiReady === finish) resolveUiReady = null
+      resolve()
+    }
+    const timer = setTimeout(finish, 1500)
+    resolveUiReady = finish
+  })
+}
 
 function buildState(): AppState {
   const config = getConfig()
@@ -47,6 +73,9 @@ function buildState(): AppState {
     activeTabId: tabs.getActiveId(),
     canGoBack: tabs.canGoBack(),
     canGoForward: tabs.canGoForward(),
+    settingsOpen: tabs.isSettingsOpen(),
+    tutorialOpen: tabs.isTutorialOpen(),
+    readerPreloadUrl,
     update: updates.getState()
   }
 }
@@ -63,21 +92,27 @@ function broadcast(): void {
   }
   const state = buildState()
   win.webContents.send(IPC.stateChanged, state)
-  tabs.sendToSettings(IPC.stateChanged, state)
 }
 
 function openTutorial(): void {
-  if (!tabs.showTutorial()) return
+  if (tabs.isTutorialOpen()) return
   if (watcher) watcher.suspend()
   controller.setTutorialActive(true)
+  tabs.showTutorial()
+  controller.getWindow()?.webContents.focus()
 }
 
 function finishTutorial(): void {
   if (tabs.hideTutorial()) {
     if (watcher) watcher.resume()
     controller.setTutorialActive(false)
-    controller.getWindow()?.focus()
-    tabs.focusActive()
+    const win = controller.getWindow()
+    if (tabs.isSettingsOpen()) {
+      win?.webContents.focus()
+    } else {
+      win?.focus()
+      tabs.focusActive()
+    }
   }
   updateConfig({ tutorialSeen: true })
   flushConfig()
@@ -141,7 +176,8 @@ if (!gotLock) {
       onBoundsChange: (bounds: Rect) => updateConfig({ windowBoundsPhysical: bounds }),
       getOpacity: () => getConfig().opacity,
       getAlwaysOnTop: () => getConfig().alwaysOnTop,
-      getWindowBorder: () => getConfig().windowBorderEnabled
+      getWindowBorder: () => getConfig().windowBorderEnabled,
+      getTheme: () => getConfig().theme
     })
     // 旧配置只有 DIP 尺寸，迁移一次；之后一律保存物理像素矩形。
     const savedPhysical =
@@ -155,8 +191,7 @@ if (!gotLock) {
     tabs = new TabManager(
       win,
       () => broadcast(),
-      () => getConfig().theme,
-      () => finishTutorial()
+      () => getConfig().theme
     )
     fanqieDownload = new FanqieDownloadService(tabs, () => broadcast())
     audio = new AudioController(tabs, () => broadcast())
@@ -166,7 +201,7 @@ if (!gotLock) {
     )
     // 标签必须等窗口尺寸应用完再初始化：SetWindowPos 与 WebContentsView 的
     // 创建/加载同时发生会触发 Chromium 偶发原生崩溃。
-    void ready.then(() => {
+    void ready.then(async () => {
       if (win.isDestroyed()) return
       if (!getConfig().tutorialSeen) openTutorial()
       const restore = config.restoreTabsOnLaunch
@@ -188,7 +223,13 @@ if (!gotLock) {
         if (savedActive) tabs.activateRef(savedActive)
         if (tabs.list().length === 0) tabs.create('')
       }
-      controller.refresh()
+
+      // 先让宿主页面把 chrome/背板/教程覆盖层画出来，再让窗口可见。
+      const uiReady = waitForUiReady()
+      broadcast()
+      await uiReady
+      if (win.isDestroyed()) return
+      controller.revealFromStartup()
 
       if (restoreReaders.length > 0) {
         void restoreReaderTabs(restoreReaders, activeReader?.path).finally(() => {

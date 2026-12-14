@@ -61,7 +61,6 @@ function closeWindow(): void {
         :title="tab.url || tab.title"
         @click="activate(tab.id)"
       >
-        <span v-if="tab.loading" class="dot"></span>
         <span class="title">{{ tab.title }}</span>
         <span class="close" @click.stop="closeTab(tab.id)">×</span>
       </button>

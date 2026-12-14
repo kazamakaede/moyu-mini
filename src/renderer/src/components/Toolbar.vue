@@ -159,24 +159,31 @@ function openBilibili(): void {
 <template>
   <div class="toolbar">
     <div class="toolbar-main">
-      <button class="icon nav" title="后退" :disabled="!state.canGoBack" @click="api.back()">
+      <button
+        class="icon nav"
+        title="后退"
+        :disabled="!state.canGoBack || state.settingsOpen"
+        @click="api.back()"
+      >
         ←
       </button>
       <button
         class="icon nav"
         title="前进"
-        :disabled="!state.canGoForward"
+        :disabled="!state.canGoForward || state.settingsOpen"
         @click="api.forward()"
       >
         →
       </button>
-      <button class="icon" title="刷新" @click="api.reload()">⟳</button>
+      <button class="icon" title="刷新" :disabled="state.settingsOpen" @click="api.reload()">
+        ⟳
+      </button>
       <input
         v-model="address"
         class="address"
         placeholder="输入网址或搜索内容，回车打开"
         spellcheck="false"
-        :disabled="activeTab?.kind !== 'web'"
+        :disabled="activeTab?.kind !== 'web' || state.settingsOpen"
         @focus="focused = true"
         @blur="onBlur"
         @keydown.enter="submit"
@@ -327,8 +334,8 @@ function openBilibili(): void {
     </div>
     <button
       class="icon"
-      :class="{ 'has-update': hasUpdate }"
-      :title="hasUpdate ? '设置（有新版本）' : '设置'"
+      :class="{ on: state.settingsOpen, 'has-update': hasUpdate }"
+      :title="state.settingsOpen ? '关闭设置' : hasUpdate ? '设置（有新版本）' : '设置'"
       aria-label="设置"
       @click="api.openSettings()"
     >

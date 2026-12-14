@@ -7,7 +7,8 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:"
     />
     <title>新标签页</title>
-    <!-- 页面保持透明，底色由 WebContentsView 提供，避免 dev 下 CSS 加载前白闪 -->
+    <script src="./theme-init.js"></script>
+    <!-- 页面保持透明，底色由宿主背板提供，避免 CSS 加载前白闪 -->
     <style>
       html,
       body,

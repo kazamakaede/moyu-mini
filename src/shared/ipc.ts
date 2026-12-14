@@ -8,6 +8,8 @@ export const IPC = {
   newTab: 'tab:new',
   closeTab: 'tab:close',
   activateTab: 'tab:activate',
+  tabRegisterView: 'tab:register-view',
+  appUiReady: 'app:ui-ready',
   setOpacity: 'win:set-opacity',
   setAlwaysOnTop: 'win:set-always-on-top',
   setStealthEnabled: 'stealth:set-enabled',
