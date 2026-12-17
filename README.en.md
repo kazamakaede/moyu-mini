@@ -31,9 +31,9 @@
 
 moyu-mini is a transparent mini browser for Windows 11. It puts web pages, Bilibili, Fanqie novels and local books into a frameless, pinnable window that can vanish in one move: park it in a corner, move the cursor away, and the whole window fades to zero opacity and becomes click-through. Move the cursor back and it returns.
 
-Each tab is a separate `WebContentsView` with its own browsing context. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
+A single host renderer hosts the UI: web tabs and the reader run in `<webview>` elements inside the host, and settings and the tutorial are overlays in the host. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
 
-It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, and v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback.
+It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback, and v0.1.8 moves to a single-surface layout (`<webview>` tabs and settings/tutorial overlays), fixes flashes on startup, settings, tutorial and local novel loading, and removes the tab loading dot.
 
 ## Features
 
@@ -41,7 +41,7 @@ It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fan
 | --- | --- |
 | Window | Frameless transparent window, 5%–100% opacity, always on top, rounded corners, tray resident, hidden from the taskbar |
 | Stealth | Fades to zero opacity and becomes click-through 100ms after the cursor leaves; restores when it returns; pauses web media |
-| Tabs | One `WebContentsView` per tab; pop-up links become in-app tabs; restores web and reader tabs on launch |
+| Tabs | One `<webview>` per tab with its own browsing context; pop-up links become in-app tabs; restores web and reader tabs on launch |
 | Navigation | Address bar for URLs or searches, back/forward/reload, custom search engine and start page |
 | Reading | TXT/MD/LOG/EPUB with automatic chapters, per-file progress, adjustable font size and line height |
 | Fanqie | Toolbar shortcut to the bookshelf; desktop layout for shelf/store, mobile UA for reader pages; width-aware zoom |
@@ -113,8 +113,8 @@ Artifacts are written as `dist/MOYU-MINI-<version>-setup.exe` (installer) and `d
 | --- | --- |
 | `src/main` | Main process: window and stealth, tabs, IPC, config persistence, tray, Fanqie/Bilibili adaptation, reader file access, audio device checks |
 | `src/main/fanqie` | Fanqie downloads: downloader process and API, book ID resolution, EPUB parsing, download orchestration |
-| `src/preload` | Two bridges: `window.api` (browser chrome) and `window.readerApi` (reader) |
-| `src/renderer` | Four entry points: browser chrome, blank start page, TXT/EPUB reader, settings |
+| `src/preload` | Two bridges: `window.api` / `window.tutorialApi` (host page) and `window.readerApi` (reader) |
+| `src/renderer` | Three entry points: host page (chrome + `<webview>` tabs + settings/tutorial overlays), blank start page, TXT/EPUB reader |
 | `src/shared` | IPC channels, `AppState` / `AppConfig` types, size and range constants |
 
 Key modules:
@@ -122,7 +122,7 @@ Key modules:
 | Module | Role |
 | --- | --- |
 | `windowController.ts` | Frameless transparent window, always-on-top, dragging, rounded corners, show/hide |
-| `tabManager.ts` | One `WebContentsView` per tab; views stay attached and laid out, switching only changes stacking; site zoom and reader tabs |
+| `tabManager.ts` | Tab metadata and `<webview>` guest bridge: attaches guests, navigation and title events, site zoom, reader tabs and background throttling |
 | `stealthWatcher.ts` | Polls the cursor every 50ms; hides after 100ms outside; restores on return |
 | `fanqieService.ts` / `pageScripts.ts` | Fanqie UA switching and page fitting, Bilibili login scaling, reader font controls |
 | `fanqie/downloadService.ts` | Downloader lifecycle, task progress, cache and artifact export |

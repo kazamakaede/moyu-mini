@@ -18,10 +18,10 @@ npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，�
 
 ## 目录
 
-- `src/main/` 主进程：`index.ts` 入口（单实例锁、广播 AppState、恢复阅读标签）、`windowController.ts` 窗口/隐身/圆角/显隐、`nativeWindow.ts` 物理像素窗口矩形（koffi/user32）、`tabManager.ts` 标签（WebContentsView）、`ipcHandlers.ts` 全部 IPC handler、`store.ts` 配置持久化、`stealthWatcher.ts` 光标轮询、`tray.ts` 托盘、`surface.ts` 窗口属性、`fanqieService.ts` 番茄 UA、`pageScripts.ts` 注入脚本、`readerService.ts` 本地书籍读取、`audioService.ts` 耳机感知静音、`media.ts` 暂停媒体脚本、`updateService.ts` 检查/下载/安装更新。
+- `src/main/` 主进程：`index.ts` 入口（单实例锁、广播 AppState、恢复阅读标签）、`windowController.ts` 窗口/隐身/圆角/显隐、`nativeWindow.ts` 物理像素窗口矩形（koffi/user32）、`tabManager.ts` 标签元数据与 webview guest 桥、`ipcHandlers.ts` 全部 IPC handler、`store.ts` 配置持久化、`stealthWatcher.ts` 光标轮询、`tray.ts` 托盘、`surface.ts` 窗口属性、`fanqieService.ts` 番茄 UA、`pageScripts.ts` 注入脚本、`readerService.ts` 本地书籍读取、`audioService.ts` 耳机感知静音、`media.ts` 暂停媒体脚本、`updateService.ts` 检查/下载/安装更新。
 - `src/main/fanqie/` 番茄离线下载：`downloaderProcess.ts` 拉起/停止下载器、`downloaderApi.ts` HTTP 客户端、`bookResolver.ts` 当前书识别、`epubParser.ts` EPUB 解析与 TXT 派生、`downloadService.ts` 任务状态机与成品导出。
-- `src/preload/` 两套桥：`index.ts` 暴露 `window.api`（主窗口），`reader.ts` 暴露 `window.readerApi`（阅读器）。
-- `src/renderer/` 四个入口页面（electron.vite.config.ts 注册）：`index.html` 浏览器 chrome（TabStrip + Toolbar + FanqieDownloadPanel）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器、`settings.html` 设置页。
+- `src/preload/` 两套桥：`index.ts` 暴露 `window.api` 和 `window.tutorialApi`（宿主页面），`reader.ts` 暴露 `window.readerApi`（阅读器）。
+- `src/renderer/` 三个入口页面（electron.vite.config.ts 注册）：`index.html` 宿主页面（chrome + `<webview>` 标签 + 设置/教程覆盖层）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器；设置和教程是宿主里的 Vue 组件，不再是独立入口。
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
 - `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包存放在 COS 桶 `moyu-mini-1456579384` 的 `moyu-mini/<版本>/` 下，`npm run release:cos` 负责上传并回写下载链接、SHA256、大小和版本参数。
 - `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，最后上传改写路径后的 `latest.yml` 到 COS，并把原版 `latest.yml` 上传到 GitHub Release，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。
@@ -31,10 +31,10 @@ npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，�
 - **窗口**：无边框 + 透明 + `skipTaskbar`（任务栏不显示，靠托盘唤回）；`hasShadow: false`（阴影会勾出矩形轮廓）；四角圆角由 DWM 按窗口实际 DPI 渲染（`roundedCorners.ts`）。窗口矩形以物理像素保存（`nativeWindow.ts` 的 `GetWindowRect`/`SetWindowPos`），启动和隐身恢复时精确还原；Electron 的构造函数把尺寸当内容区、`setBounds`/`getBounds` 又会做 DIP 往返取整，在高 DPI 下会逐次漂移，不要用它保存窗口矩形。
 - **窗口拖动**：工具栏和标签栏空白处用 `-webkit-app-region: drag`；标签按钮、地址栏和图标是 `no-drag`。标签只负责点击，不再用 mousedown + 主进程轮询手动拖动，避免透明窗口下卡顿。标签栏用一个铺满的 `.drag-layer` 保证空白处可拖。
 - **隐身**：不 `hide()` 窗口——透明度归零 + `setIgnoreMouseEvents(true)`，避免系统窗口出现/消失动画；`StealthWatcher` 每 50ms 轮询光标，移出 100ms 触发，移回原矩形恢复，触发时先 `tabs.pauseMedia()`。隐身状态下 `isCursorInsideWindow` 恒 false，恢复走 `checkVanishHover`。
-- **标签**：每标签一个 `WebContentsView`（`partition: 'persist:moyu'`），所有视图从创建起挂载并按内容区尺寸布局，切换只把活动视图移到最上层；首次激活前关闭后台节流，激活后再恢复。视图区域顶部留 `CHROME_HEIGHT`(76px)。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。窗口关闭只隐藏到托盘；最小化按钮及其 IPC 已移除。
+- **标签与单合成面**：窗口只保留一个宿主 renderer（`index.html`）。网页标签和阅读器是宿主 DOM 里的 `<webview>`（网页 `partition: 'persist:moyu'`，阅读器带 `reader.js` preload）；渲染层在 `dom-ready` 通过 `tab:register-view` 上报 guest webContents id，主进程 `TabManager.attachView` 校验 `hostWebContents` 后挂导航/标题/加载事件、注入脚本并加载 URL；`will-attach-webview` 只允许 reader preload，强制关闭 nodeIntegration、开启 contextIsolation，网页 guest 沙箱化。切换标签只切换 `.tab-view.active` 的可见性；设置和教程是宿主内的 Vue 覆盖层（CSS `@scope` 隔离），不再创建 `WebContentsView` 或独立页面。首次激活后开启 guest 的后台节流，切走或托盘隐藏时降低占用。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。窗口关闭只隐藏到托盘；最小化按钮及其 IPC 已移除。
 - **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条、阅读标签最多 20 条、书名映射最多 300 条）。
-- **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。
-- **起始页与网页背景**：空 URL 的标签加载 `start.html`，主题经 query 传给页面；网页标签按正常浏览器显示自带背景，视图用主题色打底，避免加载首帧透出桌面。
+- **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。标签初始化完成前 `broadcast()` 不持久化标签，避免教程打开时写入空列表。
+- **起始页与背景**：空 URL 的标签加载 `start.html`，主题经 query 传给页面；`index.html` 有内容区主题色背板（`#boot-backboard` 和 `.tab-view` 背景），webview guest 首帧未画出来时显示主题色，不露桌面。`reader.html` / `start.html` 在 `<head>` 用阻塞的 `theme-init.js` 在首帧前应用主题；宿主在 `state` 渲染后双 rAF 发 `app:ui-ready`，主进程等它就绪后再 `revealFromStartup()`。
 - **检查更新**：安装版（NSIS）用 `electron-updater` 的 generic provider，优先读 GitHub Release 的 `latest.yml`（`/releases/latest/download/`）；启动时探测 GitHub，失败或缺清单时切到 COS 根路径的 `latest.yml`，GitHub 下载失败也会切 COS。启动 5 秒后静默检查一次、之后每 6 小时一次；发现新版本在工具栏设置图标显示红点，设置页可手动下载、重启安装；开启自动更新后在后台下载、退出应用时静默安装。portable 只检查不安装，开发模式不检查。electron-updater 通过 `externalizeDepsPlugin` 的 `exclude` 打进主进程 bundle（`build.files` 只带 koffi）。
 
 ## 工具栏与标签栏
@@ -100,5 +100,5 @@ npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，�
 
 ## 里程碑
 
-- M0 骨架、M2 本地阅读器（TXT/MD/LOG + EPUB 正文）、M4 打包已完成；番茄离线下载与阅读标签恢复随 v0.1.3 完成，窗口尺寸记忆、阅读器优先恢复、平滑滚动与切章动画随 v0.1.4 完成，首次切换标签与托盘唤回的闪烁修复随 v0.1.5 完成，首次启动使用教程与跟随系统主题随 v0.1.6 完成，检查更新（GitHub 主源、COS 兜底）随 v0.1.7 完成。
+- M0 骨架、M2 本地阅读器（TXT/MD/LOG + EPUB 正文）、M4 打包已完成；番茄离线下载与阅读标签恢复随 v0.1.3 完成，窗口尺寸记忆、阅读器优先恢复、平滑滚动与切章动画随 v0.1.4 完成，首次切换标签与托盘唤回的闪烁修复随 v0.1.5 完成，首次启动使用教程与跟随系统主题随 v0.1.6 完成，检查更新（GitHub 主源、COS 兜底）随 v0.1.7 完成，单合成面架构（`<webview>` 标签、设置/教程覆盖层）与闪屏修复随 v0.1.8 完成。
 - M1（标签拖拽排序、快捷键、隐身延迟可调、UA 覆盖）与 M3 的 MC 独立小窗（koffi + user32 枚举窗口）未做；EPUB 封面/插图、下载器内置分发也暂未做。
