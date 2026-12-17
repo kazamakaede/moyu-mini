@@ -13,6 +13,7 @@
   --accent: #4d8dff;
   --accent-soft: rgba(77, 141, 255, 0.22);
   --accent-text: #cfe0ff;
+  --content-bg: #10141c;
 }
 
 [data-theme='light'] {
@@ -30,6 +31,7 @@
   --accent: #2f6fe4;
   --accent-soft: rgba(47, 111, 228, 0.16);
   --accent-text: #1d4fb0;
+  --content-bg: #f5f6f8;
 }
 
 html,
@@ -288,14 +290,6 @@ button {
   white-space: nowrap;
 }
 
-.tab .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--accent);
-  flex: 0 0 auto;
-}
-
 .tab .close {
   width: 18px;
   height: 18px;
@@ -331,4 +325,55 @@ button {
   align-self: stretch;
   background: rgba(255, 255, 255, 0.001);
   -webkit-app-region: drag;
+}
+
+/* 内容区：宿主页面是唯一 surface，webview 在其上合成。 */
+.content {
+  position: fixed;
+  top: 76px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+}
+
+.tab-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+  background: var(--content-bg);
+}
+
+.tab-view.active {
+  visibility: visible;
+  z-index: 1;
+}
+
+.settings-page {
+  position: fixed;
+  top: 76px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  overflow: hidden;
+  background: var(--settings-bg, #10141c);
+  color: var(--settings-text, #d7dce5);
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+}
+
+.tutorial-page {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--tut-bg, #10141c);
+  color: var(--tut-text, #e6e9ef);
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
 }

@@ -32,6 +32,8 @@ function retry(): void {
 }
 
 function openSettings(): void {
+  // 主进程的 openSettings 是开关；这里只负责打开，避免把已打开的设置关掉。
+  if (props.state.settingsOpen) return
   void api.openSettings()
 }
 

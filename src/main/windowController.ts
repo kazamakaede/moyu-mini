@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'node:path'
-import type { Rect, WindowMode } from '../shared/types'
+import type { Rect, Theme, WindowMode } from '../shared/types'
 import {
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
@@ -17,6 +17,7 @@ export interface WindowControllerDeps {
   getOpacity: () => number
   getAlwaysOnTop: () => boolean
   getWindowBorder: () => boolean
+  getTheme: () => Theme
 }
 
 export class WindowController {
@@ -27,6 +28,7 @@ export class WindowController {
   private suppressBoundsTracking = false
   private quitting = false
   private tutorialActive = false
+  private revealed = false
   private revealTimer: ReturnType<typeof setTimeout> | null = null
   private dragTimer: ReturnType<typeof setInterval> | null = null
   private dragOrigin: {
@@ -70,6 +72,7 @@ export class WindowController {
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         sandbox: false,
+        webviewTag: true,
         // 最小化/托盘隐藏时仍需轮询音频输出设备，确保拔出耳机后立即静音
         backgroundThrottling: false
       }
@@ -110,10 +113,24 @@ export class WindowController {
     })
 
     if (process.env['ELECTRON_RENDERER_URL']) {
-      void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+      const target = new URL(process.env['ELECTRON_RENDERER_URL'])
+      target.searchParams.set('theme', this.deps.getTheme())
+      void win.loadURL(target.toString())
     } else {
-      void win.loadFile(join(__dirname, '../renderer/index.html'))
+      void win.loadFile(join(__dirname, '../renderer/index.html'), {
+        query: { theme: this.deps.getTheme() }
+      })
     }
+
+    // webview 只允许阅读器页带 preload；网页 guest 一律去掉 preload 并强制沙箱。
+    win.webContents.on('will-attach-webview', (_event, webPreferences) => {
+      const preload = typeof webPreferences.preload === 'string' ? webPreferences.preload : ''
+      const isReader = /[\\/]preload[\\/]reader\.js$/.test(preload)
+      if (!isReader) delete webPreferences.preload
+      webPreferences.nodeIntegration = false
+      webPreferences.contextIsolation = true
+      webPreferences.sandbox = !isReader
+    })
     const ready = new Promise<void>((resolve) => {
       win.once('ready-to-show', () => {
         // 此时标签尚未初始化（见 index.ts），窗口里只有 chrome，可以安全地精确设置外框。
@@ -154,11 +171,17 @@ export class WindowController {
     this.refresh()
   }
 
+  /** 启动 ui-ready 之后调用：此前 refresh 不会把窗口从 0 透明度提上来。 */
+  revealFromStartup(): void {
+    this.revealed = true
+    this.refresh()
+  }
+
   refresh(): void {
     if (!this.win || this.win.isDestroyed()) return
     applySurface(this.win, {
       mode: this.mode,
-      opacity: this.tutorialActive ? 1 : this.deps.getOpacity(),
+      opacity: this.revealed ? (this.tutorialActive ? 1 : this.deps.getOpacity()) : 0,
       alwaysOnTop: this.deps.getAlwaysOnTop()
     })
   }

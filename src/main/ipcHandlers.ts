@@ -70,6 +70,11 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(IPC.activateTab, (_event, id: unknown) => {
     tabs.activate(Number(id))
   })
+  ipcMain.on(IPC.tabRegisterView, (event, tabId: unknown, webContentsId: unknown) => {
+    const win = controller.getWindow()
+    if (!win || event.sender !== win.webContents) return
+    tabs.attachView(Number(tabId), Number(webContentsId))
+  })
   ipcMain.on(IPC.startWindowDrag, () => controller.startDrag())
   ipcMain.on(IPC.endWindowDrag, () => controller.endDrag())
 
@@ -143,6 +148,9 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle(IPC.openSettings, () => {
     tabs.openSettings()
+    const win = controller.getWindow()
+    if (tabs.isSettingsOpen()) win?.webContents.focus()
+    else tabs.focusActive()
   })
 
   ipcMain.handle(IPC.tutorialOpen, () => {

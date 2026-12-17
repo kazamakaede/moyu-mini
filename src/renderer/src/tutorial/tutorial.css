@@ -24,30 +24,14 @@
   --tut-shadow: 0 24px 60px rgba(30, 50, 90, 0.14);
 }
 
-* {
-  box-sizing: border-box;
-}
+@scope (.tutorial-page) {
+  * {
+    box-sizing: border-box;
+  }
 
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  overflow: hidden;
-  background: var(--tut-bg);
-  color: var(--tut-text);
-  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  font-size: 13px;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-}
-
-button {
-  font: inherit;
-}
+  button {
+    font: inherit;
+  }
 
 .tutorial {
   display: grid;
@@ -776,4 +760,5 @@ button {
   .dot {
     transition: none;
   }
+}
 }
