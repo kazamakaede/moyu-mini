@@ -39,6 +39,7 @@ export class TabManager {
   private nextId = 1
   private readonly readerData = new Map<number, ReaderData>()
   private readonly tabByWc = new Map<number, number>()
+  private readonly shownTabs = new Set<number>()
   private audioMuted = true
   private settingsOpen = false
   private tutorialOpen = false
@@ -72,6 +73,7 @@ export class TabManager {
     if (makeActive) {
       this.activeId = record.id
       this.settingsOpen = false
+      this.markShown(record)
     }
     this.onChange()
     return record.id
@@ -81,25 +83,38 @@ export class TabManager {
   attachView(tabId: number, wcId: number): void {
     const record = this.tabs.find((tab) => tab.id === tabId)
     if (!record) return
+    // 同一个 guest 的重复上报（每次 dom-ready）直接忽略。
+    if (record.wcId === wcId) return
     if (record.wcId !== null) {
+      // 宿主页面重载后，旧 guest 可能还活着：替换映射并关闭旧 guest，
+      // 否则新 guest 会被拒绝、标签停在空白。
       const previous = webContents.fromId(record.wcId)
-      if (previous && !previous.isDestroyed()) return
       this.tabByWc.delete(record.wcId)
       record.wcId = null
+      if (previous && !previous.isDestroyed()) {
+        try {
+          previous.close()
+        } catch {
+          /* 可能已销毁 */
+        }
+      }
     }
     const wc = webContents.fromId(wcId)
     if (!wc || wc.isDestroyed() || wc.hostWebContents !== this.win.webContents) return
     record.wcId = wcId
     this.tabByWc.set(wcId, tabId)
+    const isCurrent = (): boolean => record.wcId === wcId
     wc.setAudioMuted(this.audioMuted)
-    wc.setBackgroundThrottling(false)
+    // 首次激活前不节流，保证隐藏/被覆盖时也能把首帧画出来；
+    // 激活过的标签开启节流，切走或窗口隐藏到托盘时才不会一直跑。
+    wc.setBackgroundThrottling(this.shownTabs.has(record.id))
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) this.create(url)
       return { action: 'deny' }
     })
 
     const handleNavigated = (target: string): void => {
-      if (record.kind === 'reader') return
+      if (!isCurrent() || record.kind === 'reader') return
       const fixed = fixFanqieUrl(target)
       if (fixed !== target) {
         void wc.loadURL(fixed).catch(() => undefined)
@@ -111,20 +126,24 @@ export class TabManager {
     }
 
     wc.on('page-title-updated', (_event, title) => {
+      if (!isCurrent()) return
       record.title = title || (record.kind === 'reader' ? '本地小说' : '新标签页')
       this.onChange()
     })
     wc.on('did-start-loading', () => {
+      if (!isCurrent()) return
       record.loading = true
       this.onChange()
     })
     wc.on('did-stop-loading', () => {
+      if (!isCurrent()) return
       record.loading = false
       this.onChange()
     })
     wc.on('did-navigate', (_event, target) => handleNavigated(target))
     wc.on('did-navigate-in-page', (_event, target) => handleNavigated(target))
     wc.on('dom-ready', () => {
+      if (!isCurrent()) return
       const current = wc.getURL()
       const themeScript = `document.documentElement.dataset.theme = ${JSON.stringify(this.getTheme())};`
       if (record.kind === 'reader' || isStartPageUrl(current)) {
@@ -137,7 +156,8 @@ export class TabManager {
       void wc.executeJavaScript(LIMESTART_FIT_SCRIPT).catch(() => undefined)
     })
     wc.on('destroyed', () => {
-      if (record.wcId === wcId) record.wcId = null
+      if (record.wcId !== wcId) return
+      record.wcId = null
       this.tabByWc.delete(wcId)
       this.onChange()
     })
@@ -169,6 +189,7 @@ export class TabManager {
     if (index === -1) return
     const [record] = this.tabs.splice(index, 1)
     this.readerData.delete(record.id)
+    this.shownTabs.delete(record.id)
     if (record.wcId !== null) {
       const wc = webContents.fromId(record.wcId)
       this.tabByWc.delete(record.wcId)
@@ -192,7 +213,10 @@ export class TabManager {
     this.activeId = id
     this.settingsOpen = false
     const record = this.activeRecord()
-    if (record && !this.tutorialOpen) this.tabContents(record)?.focus()
+    if (record) {
+      this.markShown(record)
+      if (!this.tutorialOpen) this.tabContents(record)?.focus()
+    }
     this.onChange()
   }
 
@@ -307,6 +331,7 @@ export class TabManager {
     if (makeActive) {
       this.activeId = record.id
       this.settingsOpen = false
+      this.markShown(record)
     }
     this.onChange()
     return record.id
@@ -388,6 +413,13 @@ export class TabManager {
 
   private activeRecord(): TabRecord | null {
     return this.tabs.find((tab) => tab.id === this.activeId) ?? null
+  }
+
+  /** 首次激活后开启后台节流；页面可见时 Chromium 不会降速。 */
+  private markShown(record: TabRecord): void {
+    if (this.shownTabs.has(record.id)) return
+    this.shownTabs.add(record.id)
+    this.tabContents(record)?.setBackgroundThrottling(true)
   }
 
   private activeContents(): WebContents | null {

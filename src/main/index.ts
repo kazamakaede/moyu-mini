@@ -23,6 +23,7 @@ let fanqieDownload!: FanqieDownloadService
 let watcher!: StealthWatcher
 let updates!: UpdateService
 let restoringReaderTabs = false
+let tabsInitialized = false
 const readerPreloadUrl = pathToFileURL(join(__dirname, '../preload/reader.js')).toString()
 
 // 原型测试用：让 preview 构建可以和已安装版本同时运行，互不抢单实例锁。
@@ -83,7 +84,7 @@ function buildState(): AppState {
 function broadcast(): void {
   const win = controller.getWindow()
   if (!win || win.isDestroyed()) return
-  if (getConfig().restoreTabsOnLaunch && !restoringReaderTabs) {
+  if (tabsInitialized && getConfig().restoreTabsOnLaunch && !restoringReaderTabs) {
     updateConfig({
       tabs: tabs.getUrls(),
       readerTabs: tabs.getReaderTabs(),
@@ -223,6 +224,8 @@ if (!gotLock) {
         if (savedActive) tabs.activateRef(savedActive)
         if (tabs.list().length === 0) tabs.create('')
       }
+      // 初始化完成前不要持久化标签，避免教程打开时的广播写入空列表。
+      tabsInitialized = true
 
       // 先让宿主页面把 chrome/背板/教程覆盖层画出来，再让窗口可见。
       const uiReady = waitForUiReady()
