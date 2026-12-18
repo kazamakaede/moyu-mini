@@ -33,7 +33,7 @@ moyu-mini is a transparent mini browser for Windows 11. It puts web pages, Bilib
 
 A single host renderer hosts the UI: web tabs and the reader run in `<webview>` elements inside the host, and settings and the tutorial are overlays in the host. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
 
-It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback, and v0.1.8 moves to a single-surface layout (`<webview>` tabs and settings/tutorial overlays), fixes flashes on startup, settings, tutorial and local novel loading, and removes the tab loading dot.
+It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback, v0.1.8 moves to a single-surface layout (`<webview>` tabs and settings/tutorial overlays), fixes flashes on startup, settings, tutorial and local novel loading, and removes the tab loading dot, and v0.1.9 adds an immersive reader mode that hides the outer toolbars, expands the reading area, and exits with Esc or a bottom-left button.
 
 ## Features
 
@@ -43,7 +43,7 @@ It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fan
 | Stealth | Fades to zero opacity and becomes click-through 100ms after the cursor leaves; restores when it returns; pauses web media |
 | Tabs | One `<webview>` per tab with its own browsing context; pop-up links become in-app tabs; restores web and reader tabs on launch |
 | Navigation | Address bar for URLs or searches, back/forward/reload, custom search engine and start page |
-| Reading | TXT/MD/LOG/EPUB with automatic chapters, per-file progress, adjustable font size and line height |
+| Reading | TXT/MD/LOG/EPUB with automatic chapters, per-file progress, adjustable font size and line height; immersive mode hides the outer toolbars and exits with Esc or a bottom-left button |
 | Fanqie | Toolbar shortcut to the bookshelf; desktop layout for shelf/store, mobile UA for reader pages; width-aware zoom |
 | Fanqie offline | One-click download as TXT, EPUB, or both; cache in the app data directory; repeat downloads fetch only new chapters |
 | Bilibili | Desktop layout scales to the window width; the login dialog scales to fit |
