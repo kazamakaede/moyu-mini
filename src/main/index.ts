@@ -76,6 +76,7 @@ function buildState(): AppState {
     canGoForward: tabs.canGoForward(),
     settingsOpen: tabs.isSettingsOpen(),
     tutorialOpen: tabs.isTutorialOpen(),
+    readerImmersive: tabs.isReaderImmersive(),
     readerPreloadUrl,
     update: updates.getState()
   }

@@ -36,6 +36,8 @@ const api: RendererApi = {
   openBilibili: () => ipcRenderer.invoke(IPC.openBilibili),
   openSettings: () => ipcRenderer.invoke(IPC.openSettings),
   openTutorial: () => ipcRenderer.invoke(IPC.tutorialOpen),
+  setReaderImmersive: (value: boolean) =>
+    ipcRenderer.invoke(IPC.readerSetImmersive, value),
   checkForUpdates: () => ipcRenderer.invoke(IPC.updateCheck),
   downloadUpdate: () => ipcRenderer.invoke(IPC.updateDownload),
   installUpdate: () => ipcRenderer.send(IPC.updateInstall),

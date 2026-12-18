@@ -43,6 +43,7 @@ export class TabManager {
   private audioMuted = true
   private settingsOpen = false
   private tutorialOpen = false
+  private readerImmersive = false
 
   constructor(
     private readonly win: BrowserWindow,
@@ -71,6 +72,7 @@ export class TabManager {
     }
     this.tabs.push(record)
     if (makeActive) {
+      this.resetImmersive()
       this.activeId = record.id
       this.settingsOpen = false
       this.markShown(record)
@@ -210,6 +212,7 @@ export class TabManager {
   }
 
   activate(id: number | null): void {
+    if (id !== this.activeId) this.resetImmersive()
     this.activeId = id
     this.settingsOpen = false
     const record = this.activeRecord()
@@ -222,6 +225,7 @@ export class TabManager {
 
   showTutorial(): boolean {
     if (this.tutorialOpen) return false
+    this.resetImmersive()
     this.tutorialOpen = true
     this.onChange()
     return true
@@ -239,6 +243,7 @@ export class TabManager {
   }
 
   openSettings(): number {
+    if (!this.settingsOpen) this.resetImmersive()
     this.settingsOpen = !this.settingsOpen
     this.onChange()
     return this.activeId ?? 0
@@ -246,6 +251,21 @@ export class TabManager {
 
   isSettingsOpen(): boolean {
     return this.settingsOpen
+  }
+
+  setReaderImmersive(wcId: number, enabled: boolean): void {
+    const active = this.activeRecord()
+    if (!active || active.kind !== 'reader') return
+    if (this.settingsOpen || this.tutorialOpen) return
+    if (wcId !== this.win.webContents.id && active.wcId !== wcId) return
+    if (this.readerImmersive === enabled) return
+    this.readerImmersive = enabled
+    this.tabContents(active)?.send(IPC.readerImmersiveChanged, enabled)
+    this.onChange()
+  }
+
+  isReaderImmersive(): boolean {
+    return this.readerImmersive && this.activeRecord()?.kind === 'reader'
   }
 
   focusActive(): void {
@@ -329,6 +349,7 @@ export class TabManager {
     this.readerData.set(record.id, data)
     this.tabs.push(record)
     if (makeActive) {
+      this.resetImmersive()
       this.activeId = record.id
       this.settingsOpen = false
       this.markShown(record)
@@ -413,6 +434,15 @@ export class TabManager {
 
   private activeRecord(): TabRecord | null {
     return this.tabs.find((tab) => tab.id === this.activeId) ?? null
+  }
+
+  private resetImmersive(): void {
+    if (!this.readerImmersive) return
+    this.readerImmersive = false
+    const active = this.activeRecord()
+    if (active?.kind === 'reader') {
+      this.tabContents(active)?.send(IPC.readerImmersiveChanged, false)
+    }
   }
 
   /** 首次激活后开启后台节流；页面可见时 Chromium 不会降速。 */

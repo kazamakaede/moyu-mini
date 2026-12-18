@@ -92,7 +92,9 @@ export interface ReaderApi {
   getState(path: string): Promise<ReaderState>
   saveProgress(path: string, progress: ReaderProgress): Promise<void>
   setTypography(fontSize: number, lineHeight: number): Promise<void>
+  setImmersive(immersive: boolean): Promise<void>
   onDataChanged(callback: () => void): () => void
+  onImmersiveChanged(callback: (immersive: boolean) => void): () => void
 }
 
 export interface TutorialApi {
@@ -151,6 +153,7 @@ export interface AppState {
   canGoForward: boolean
   settingsOpen: boolean
   tutorialOpen: boolean
+  readerImmersive: boolean
   readerPreloadUrl: string
   update: UpdateState
 }
@@ -203,6 +206,7 @@ export interface RendererApi {
   openBilibili(): Promise<void>
   openSettings(): Promise<void>
   openTutorial(): Promise<void>
+  setReaderImmersive(value: boolean): Promise<void>
   checkForUpdates(): Promise<void>
   downloadUpdate(): Promise<void>
   installUpdate(): void

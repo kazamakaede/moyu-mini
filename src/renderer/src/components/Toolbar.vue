@@ -24,6 +24,8 @@ const activeTab = computed(
   () => props.state.tabs.find((tab) => tab.id === props.state.activeTabId) ?? null
 )
 
+const isReaderActive = computed(() => activeTab.value?.kind === 'reader')
+
 const fanqieActive = computed(() => {
   const url = activeTab.value?.url
   if (!url) return false
@@ -55,6 +57,10 @@ const fanqieTitle = computed(() => {
 function startFanqieDownload(): void {
   if (fanqieBusy.value) return
   void api.fanqieResolve()
+}
+
+function enterImmersive(): void {
+  void api.setReaderImmersive(true)
 }
 
 watch(
@@ -190,6 +196,29 @@ function openBilibili(): void {
       />
     </div>
     <div ref="extraEl" class="toolbar-extra" @wheel="onWheel">
+    <button
+      v-if="isReaderActive"
+      class="icon"
+      title="沉浸阅读"
+      aria-label="沉浸阅读"
+      @click="enterImmersive"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+        <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+        <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+        <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+      </svg>
+    </button>
     <button
       class="icon"
       :disabled="!state.audioAllowed"
