@@ -329,6 +329,10 @@ export function registerIpc(deps: IpcDeps): void {
     })
   })
 
+  ipcMain.handle(IPC.readerSetImmersive, (event, value: unknown) => {
+    tabs.setReaderImmersive(event.sender.id, value === true)
+  })
+
   ipcMain.handle(IPC.close, () => {
     flushConfig()
     controller.hideToTray()

@@ -19,6 +19,7 @@ const chapterIndex = ref(0)
 const turn = ref<'next' | 'prev' | null>(null)
 const fontSize = ref(18)
 const lineHeight = ref(1.8)
+const immersive = ref(false)
 const scrollRatio = ref(0)
 const contentEl = ref<HTMLElement | null>(null)
 
@@ -91,6 +92,16 @@ function adjustFont(delta: number): void {
   void window.readerApi.setTypography(fontSize.value, lineHeight.value)
 }
 
+function setImmersive(value: boolean): void {
+  if (immersive.value === value) return
+  immersive.value = value
+  void window.readerApi.setImmersive(value)
+}
+
+function exitImmersive(): void {
+  setImmersive(false)
+}
+
 function onLineHeightChange(event: Event): void {
   const value = Number((event.target as HTMLSelectElement).value)
   if (!Number.isFinite(value)) return
@@ -100,6 +111,13 @@ function onLineHeightChange(event: Event): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key === 'Escape') {
+    if (immersive.value) {
+      event.preventDefault()
+      setImmersive(false)
+    }
+    return
+  }
   if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
     event.preventDefault()
     goChapter(chapterIndex.value - 1)
@@ -152,11 +170,15 @@ async function load(): Promise<void> {
 }
 
 let unsubscribeData: (() => void) | null = null
+let unsubscribeImmersive: (() => void) | null = null
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   unsubscribeData = window.readerApi.onDataChanged(() => {
     void load()
+  })
+  unsubscribeImmersive = window.readerApi.onImmersiveChanged((value) => {
+    immersive.value = value
   })
   await load()
 })
@@ -164,6 +186,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   unsubscribeData?.()
+  unsubscribeImmersive?.()
   if (saveTimer) window.clearTimeout(saveTimer)
   if (bookPath.value) {
     void window.readerApi.saveProgress(bookPath.value, {
@@ -175,7 +198,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="reader">
+  <div class="reader" :class="{ immersive }">
     <header class="bar">
       <div class="book" :title="bookPath">{{ bookTitle || '本地小说' }}</div>
       <div class="controls">
@@ -233,6 +256,30 @@ onBeforeUnmount(() => {
       <p v-if="status === 'loading'">正在打开…</p>
       <p v-else class="error">{{ errorText }}</p>
     </div>
+    <button
+      v-if="immersive"
+      class="immersive-exit"
+      title="退出沉浸阅读（Esc）"
+      aria-label="退出沉浸阅读"
+      @click="exitImmersive"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+        <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+        <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+        <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+      </svg>
+    </button>
   </div>
 </template>
 
@@ -241,6 +288,10 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+.reader.immersive .bar {
+  padding-top: 8px;
 }
 
 .bar {
@@ -253,6 +304,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--reader-border-soft);
   flex: 0 0 auto;
   overflow: hidden;
+  transition: padding-top 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .book {
@@ -412,8 +464,13 @@ select {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+
   .paper.turn-next,
-  .paper.turn-prev {
+  .paper.turn-prev,
+  .immersive-exit {
     animation: none;
   }
 }
@@ -481,6 +538,52 @@ select {
 
 .error {
   color: var(--reader-error);
+}
+
+.immersive-exit {
+  position: fixed;
+  left: 3px;
+  bottom: 16px;
+  z-index: 5;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--reader-muted);
+  cursor: pointer;
+  opacity: 0.75;
+  animation: immersive-exit-in 180ms ease both;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.immersive-exit:hover {
+  color: var(--reader-accent);
+  border-color: var(--reader-border);
+  background: var(--reader-field);
+  opacity: 1;
+}
+
+.immersive-exit svg {
+  display: block;
+}
+
+@keyframes immersive-exit-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .content::-webkit-scrollbar {

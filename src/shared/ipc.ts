@@ -45,6 +45,8 @@ export const IPC = {
   readerGetState: 'reader:get-state',
   readerSaveProgress: 'reader:save-progress',
   readerSetTypography: 'reader:set-typography',
+  readerSetImmersive: 'reader:set-immersive',
+  readerImmersiveChanged: 'reader:immersive-changed',
   startWindowDrag: 'win:drag-start',
   endWindowDrag: 'win:drag-end',
   close: 'win:close'

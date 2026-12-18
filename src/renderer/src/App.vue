@@ -123,13 +123,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="state" class="app">
+  <div v-if="state" class="app" :class="{ immersive: state.readerImmersive }">
     <TabStrip :tabs="state.tabs" :active-id="state.activeTabId" />
     <Toolbar :state="state" />
     <FanqieDownloadPanel :state="state" />
   </div>
 
-  <div v-if="state" class="content">
+  <div v-if="state" class="content" :class="{ immersive: state.readerImmersive }">
     <webview
       v-for="tab in state.tabs"
       :key="tab.id"
@@ -147,6 +147,8 @@ onUnmounted(() => {
       @dom-ready="onAttach($event, tab.id)"
     />
   </div>
+
+  <div v-if="state?.readerImmersive" class="immersive-drag-strip" aria-hidden="true"></div>
 
   <div v-if="state?.settingsOpen" class="settings-page">
     <SettingsApp />
