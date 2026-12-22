@@ -47,6 +47,10 @@ export const IPC = {
   readerSetTypography: 'reader:set-typography',
   readerSetImmersive: 'reader:set-immersive',
   readerImmersiveChanged: 'reader:immersive-changed',
+  syncSetSettings: 'sync:set-settings',
+  syncCreateSpace: 'sync:create-space',
+  syncGetCode: 'sync:get-code',
+  syncNow: 'sync:now',
   startWindowDrag: 'win:drag-start',
   endWindowDrag: 'win:drag-end',
   close: 'win:close'

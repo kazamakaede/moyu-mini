@@ -22,6 +22,7 @@ import {
   type DownloaderLibraryItem
 } from './downloaderApi'
 import { epubToText, parseEpub } from './epubParser'
+import { bookIdForBytes } from '../readerService'
 
 const IDLE: FanqieDownloadState = {
   phase: 'idle',
@@ -294,6 +295,7 @@ export class FanqieDownloadService {
         }
         this.tabs.openReader({
           path: filePath,
+          bookId: bookIdForBytes(bytes),
           title: this.state.title || book.title || title,
           author: book.author || this.state.author,
           kind: 'epub',
@@ -303,6 +305,7 @@ export class FanqieDownloadService {
         const bytes = await readFile(filePath)
         this.tabs.openReader({
           path: filePath,
+          bookId: bookIdForBytes(bytes),
           title,
           author: this.state.author,
           kind: 'text',

@@ -11,6 +11,7 @@ import { FanqieDownloadService } from './fanqie/downloadService'
 import { StealthWatcher } from './stealthWatcher'
 import { registerIpc } from './ipcHandlers'
 import { UpdateService } from './updateService'
+import { SyncService } from './syncService'
 import { createTray, destroyTray, isTrayCreated } from './tray'
 import { installFanqieUserAgent } from './fanqieService'
 import { readBookFile } from './readerService'
@@ -22,6 +23,7 @@ let audio!: AudioController
 let fanqieDownload!: FanqieDownloadService
 let watcher!: StealthWatcher
 let updates!: UpdateService
+let syncService!: SyncService
 let restoringReaderTabs = false
 let tabsInitialized = false
 const readerPreloadUrl = pathToFileURL(join(__dirname, '../preload/reader.js')).toString()
@@ -77,6 +79,7 @@ function buildState(): AppState {
     settingsOpen: tabs.isSettingsOpen(),
     tutorialOpen: tabs.isTutorialOpen(),
     readerImmersive: tabs.isReaderImmersive(),
+    sync: syncService.getState(),
     readerPreloadUrl,
     update: updates.getState()
   }
@@ -127,6 +130,7 @@ function readerKind(path: string): 'text' | 'epub' {
 function pendingReaderData(item: ReaderTabRef): ReaderData {
   return {
     path: item.path,
+    bookId: '',
     title: item.title || '本地小说',
     kind: readerKind(item.path),
     chapters: [],
@@ -136,6 +140,7 @@ function pendingReaderData(item: ReaderTabRef): ReaderData {
 }
 
 async function restoreReaderTabs(items: ReaderTabRef[], activePath?: string): Promise<void> {
+  await syncService.syncBeforeOpen()
   const ordered = activePath
     ? [...items].sort((a, b) => (a.path === activePath ? -1 : b.path === activePath ? 1 : 0))
     : items
@@ -148,6 +153,7 @@ async function restoreReaderTabs(items: ReaderTabRef[], activePath?: string): Pr
       console.warn('[reader] 无法恢复阅读标签', item.path, error)
       tabs.updateReaderData(item.path, {
         path: item.path,
+        bookId: '',
         title: item.title || '本地小说',
         kind: readerKind(item.path),
         chapters: [{ title: '无法打开', html: '<p>文件缺失或解析失败。</p>' }],
@@ -201,6 +207,7 @@ if (!gotLock) {
       () => broadcast(),
       () => getConfig().autoUpdate
     )
+    syncService = new SyncService(() => broadcast())
     // 标签必须等窗口尺寸应用完再初始化：SetWindowPos 与 WebContentsView 的
     // 创建/加载同时发生会触发 Chromium 偶发原生崩溃。
     void ready.then(async () => {
@@ -248,6 +255,7 @@ if (!gotLock) {
         broadcast()
       }
       updates.start()
+      syncService.start()
     })
 
     watcher = new StealthWatcher({
@@ -269,7 +277,8 @@ if (!gotLock) {
       onChange: () => broadcast(),
       openTutorial: () => openTutorial(),
       finishTutorial: () => finishTutorial(),
-      updates
+      updates,
+      syncService
     })
 
     createTray(() => {

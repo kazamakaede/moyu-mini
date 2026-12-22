@@ -11,6 +11,8 @@ npm run typecheck  # tsc（node）+ vue-tsc（web）双端类型检查
 npm run dist       # 打包 NSIS 安装包 + portable 单文件到 dist/
 npm run dist:dir   # 只出免安装目录（调试打包用）
 npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，并回写 site/index.html（需要 .env）
+cd sync-service && mvn -q -DskipTests package   # 构建进度同步服务 jar
+cd android && ./gradlew.bat assembleDebug      # 构建 Android debug APK（测试用 testDebugUnitTest）
 ```
 
 国内网络 Electron/NSIS 下载失败时加镜像：
@@ -25,6 +27,8 @@ npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，�
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
 - `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包存放在 COS 桶 `moyu-mini-1456579384` 的 `moyu-mini/<版本>/` 下，`npm run release:cos` 负责上传并回写下载链接、SHA256、大小和版本参数。
 - `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，最后上传改写路径后的 `latest.yml` 到 COS，并把原版 `latest.yml` 上传到 GitHub Release，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。
+- `sync-service/` 阅读进度同步服务：Spring Boot 3 + SQLite，`POST /api/v1/spaces` 生成同步码，`GET/PUT /api/v1/progress` 增量拉取与 LWW 推送；线上域名为 `https://moyu.liaoym.cloud`（nginx `/api/` 反代到服务器 127.0.0.1:18787），systemd 单元 `moyu-sync.service`，数据库 `/var/lib/moyu-sync/sync.db`。
+- `android/` Android 原生阅读器：Kotlin + Jetpack Compose，包名 `com.kazamakaede.moyureader`；`data/` 下为 TXT/EPUB 解析与书指纹、SQLite 本地库、同步客户端、书城客户端与下载管理；`ui/` 下为书架、书城、阅读器和设置。底部 Tab 为书架/书城；书城通过服务器上的 Tomato-Novel-Downloader Web 服务（`https://moyu.liaoym.cloud/tomato/`，systemd `moyu-tomato.service`，密码在 `/etc/moyu-tomato.env`，App 书城设置中填写）搜索、下载 EPUB，并解析 `fanqienovel.com/rank` 榜单前 10 的 book_id 再用预览接口补全信息。测试用 `./gradlew.bat testDebugUnitTest`，产物 `app/build/outputs/apk/debug/app-debug.apk`。
 
 ## 架构要点
 
@@ -34,6 +38,7 @@ npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，�
 - **标签与单合成面**：窗口只保留一个宿主 renderer（`index.html`）。网页标签和阅读器是宿主 DOM 里的 `<webview>`（网页 `partition: 'persist:moyu'`，阅读器带 `reader.js` preload）；渲染层在 `dom-ready` 通过 `tab:register-view` 上报 guest webContents id，主进程 `TabManager.attachView` 校验 `hostWebContents` 后挂导航/标题/加载事件、注入脚本并加载 URL；`will-attach-webview` 只允许 reader preload，强制关闭 nodeIntegration、开启 contextIsolation，网页 guest 沙箱化。切换标签只切换 `.tab-view.active` 的可见性；设置和教程是宿主内的 Vue 覆盖层（CSS `@scope` 隔离），不再创建 `WebContentsView` 或独立页面。首次激活后开启 guest 的后台节流，切走或托盘隐藏时降低占用。新窗口链接（`setWindowOpenHandler`）转为应用内新标签。窗口关闭只隐藏到托盘；最小化按钮及其 IPC 已移除。
 - **配置**：`userData/config.json`，300ms 防抖 + `.tmp` 原子替换；读取时 `sanitize` 全部字段（clamp、过滤非 http(s) 标签、进度最多 200 条、阅读标签最多 20 条、书名映射最多 300 条）。
 - **状态流**：主进程是唯一事实源，任何变更 `broadcast()` 发 `app:state-changed`，渲染层只渲染；渲染层操作全部走 IPC。标签初始化完成前 `broadcast()` 不持久化标签，避免教程打开时写入空列表。
+- **阅读进度同步**：桌面端以文件字节 SHA-256 作为 `bookId`，本地进度存 `readerBookProgress`；`syncService.ts` 负责创建同步码、拉取（`since` 增量）、写入后 1.5s 防抖推送和 5 分钟轮询。服务端与客户端都按 `updatedAt`（相同按 `deviceId`）LWW 合并，同步码只存主进程配置，不进入渲染层 AppState。Android 使用同一协议和同一 `bookId` 算法。
 - **起始页与背景**：空 URL 的标签加载 `start.html`，主题经 query 传给页面；`index.html` 有内容区主题色背板（`#boot-backboard` 和 `.tab-view` 背景），webview guest 首帧未画出来时显示主题色，不露桌面。`reader.html` / `start.html` 在 `<head>` 用阻塞的 `theme-init.js` 在首帧前应用主题；宿主在 `state` 渲染后双 rAF 发 `app:ui-ready`，主进程等它就绪后再 `revealFromStartup()`。
 - **检查更新**：安装版（NSIS）用 `electron-updater` 的 generic provider，优先读 GitHub Release 的 `latest.yml`（`/releases/latest/download/`）；启动时探测 GitHub，失败或缺清单时切到 COS 根路径的 `latest.yml`，GitHub 下载失败也会切 COS。启动 5 秒后静默检查一次、之后每 6 小时一次；发现新版本在工具栏设置图标显示红点，设置页可手动下载、重启安装；开启自动更新后在后台下载、退出应用时静默安装。portable 只检查不安装，开发模式不检查。electron-updater 通过 `externalizeDepsPlugin` 的 `exclude` 打进主进程 bundle（`build.files` 只带 koffi）。
 

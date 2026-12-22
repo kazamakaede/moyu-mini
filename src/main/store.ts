@@ -1,5 +1,7 @@
 import { app, nativeTheme } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import type {
   ActiveTabRef,
@@ -7,6 +9,7 @@ import type {
   FanqieFormat,
   ReaderProgress,
   ReaderTabRef,
+  ReadingProgressRecord,
   Rect,
   SearchEngine,
   Theme,
@@ -49,7 +52,15 @@ const DEFAULT_CONFIG: AppConfig = {
   readerFontSize: 18,
   readerLineHeight: 1.8,
   readerProgress: {},
-  readerTitles: {}
+  readerTitles: {},
+  readerBookProgress: {},
+  syncServerUrl: 'https://moyu.liaoym.cloud',
+  syncCode: '',
+  deviceId: '',
+  deviceName: '',
+  lastSyncRevision: 0,
+  syncLastSyncAt: null,
+  syncPendingBookIds: []
 }
 
 let config: AppConfig = { ...DEFAULT_CONFIG }
@@ -95,6 +106,75 @@ function sanitizeReaderTitles(value: unknown): Record<string, string> {
     const title = raw.trim().slice(0, 200)
     if (!key || !title) continue
     out[key.slice(0, 2048)] = title
+  }
+  return out
+}
+
+function sanitizeReaderBookProgress(
+  value: unknown
+): Record<string, ReadingProgressRecord> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: Record<string, ReadingProgressRecord> = {}
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>).slice(0, 500)) {
+    if (!key || !raw || typeof raw !== 'object') continue
+    const data = raw as {
+      title?: unknown
+      chapter?: unknown
+      chapterTitle?: unknown
+      ratio?: unknown
+      totalChapters?: unknown
+      updatedAt?: unknown
+      deviceId?: unknown
+      deviceName?: unknown
+    }
+    const chapter = Number(data.chapter)
+    const ratio = Number(data.ratio)
+    const totalChapters = Number(data.totalChapters)
+    const updatedAt = Number(data.updatedAt)
+    if (!Number.isFinite(chapter) || chapter < 0) continue
+    out[key.slice(0, 256)] = {
+      bookId: key,
+      title: typeof data.title === 'string' ? data.title.trim().slice(0, 300) : '',
+      chapter: Math.floor(chapter),
+      chapterTitle:
+        typeof data.chapterTitle === 'string' ? data.chapterTitle.trim().slice(0, 200) : '',
+      ratio: Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0,
+      totalChapters:
+        Number.isFinite(totalChapters) && totalChapters >= 0
+          ? Math.floor(totalChapters)
+          : 0,
+      updatedAt: Number.isFinite(updatedAt) && updatedAt >= 0 ? updatedAt : 0,
+      deviceId: typeof data.deviceId === 'string' ? data.deviceId.trim().slice(0, 128) : '',
+      deviceName:
+        typeof data.deviceName === 'string' ? data.deviceName.trim().slice(0, 100) : ''
+    }
+  }
+  return out
+}
+
+function sanitizeSyncServerUrl(value: unknown): string {
+  const fallback = 'https://moyu.liaoym.cloud'
+  if (typeof value !== 'string' || !value.trim()) return fallback
+  try {
+    const url = new URL(value.trim())
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return fallback
+    return url.toString().replace(/\/$/, '')
+  } catch {
+    return fallback
+  }
+}
+
+function sanitizeSyncCode(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, 512) : ''
+}
+
+function sanitizeSyncPending(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value.slice(0, 500)) {
+    if (typeof item !== 'string' || !item.trim()) continue
+    const key = item.trim().slice(0, 256)
+    if (!out.includes(key)) out.push(key)
   }
   return out
 }
@@ -202,23 +282,53 @@ function sanitize(raw: unknown): AppConfig {
       ? clamp(lineHeight, READER_LINE_MIN, READER_LINE_MAX)
       : 1.8,
     readerProgress: sanitizeProgress(data.readerProgress),
-    readerTitles: sanitizeReaderTitles(data.readerTitles)
+    readerTitles: sanitizeReaderTitles(data.readerTitles),
+    readerBookProgress: sanitizeReaderBookProgress(data.readerBookProgress),
+    syncServerUrl: sanitizeSyncServerUrl(data.syncServerUrl),
+    syncCode: sanitizeSyncCode(data.syncCode),
+    deviceId: typeof data.deviceId === 'string' ? data.deviceId.trim().slice(0, 128) : '',
+    deviceName:
+      typeof data.deviceName === 'string' ? data.deviceName.trim().slice(0, 100) : '',
+    lastSyncRevision:
+      Number.isFinite(Number(data.lastSyncRevision)) && Number(data.lastSyncRevision) >= 0
+        ? Math.floor(Number(data.lastSyncRevision))
+        : 0,
+    syncLastSyncAt:
+      data.syncLastSyncAt !== null && Number.isFinite(Number(data.syncLastSyncAt))
+        ? Number(data.syncLastSyncAt)
+        : null,
+    syncPendingBookIds: sanitizeSyncPending(data.syncPendingBookIds)
   }
 }
 
 export function initStore(): void {
   configPath = join(app.getPath('userData'), 'config.json')
+  let identityChanged = false
   try {
     if (existsSync(configPath)) {
       config = sanitize(JSON.parse(readFileSync(configPath, 'utf-8')))
       if (config.themeMode === 'system') {
         config = { ...config, theme: resolveTheme('system') }
       }
+    } else {
+      config = { ...DEFAULT_CONFIG }
     }
   } catch (error) {
     console.warn('[store] 读取配置失败，使用默认配置', error)
     config = { ...DEFAULT_CONFIG }
   }
+  if (!config.deviceId) {
+    config = { ...config, deviceId: randomUUID() }
+    identityChanged = true
+  }
+  if (!config.deviceName) {
+    config = {
+      ...config,
+      deviceName: hostname().trim().slice(0, 100) || 'Windows'
+    }
+    identityChanged = true
+  }
+  if (identityChanged) flushConfig()
 }
 
 export function getConfig(): AppConfig {

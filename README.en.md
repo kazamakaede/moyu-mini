@@ -52,6 +52,7 @@ It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fan
 | Config | Window position, opacity, always-on-top, stealth, theme, tabs, progress and reader typography in `userData/config.json` |
 | Updates | Check for updates in Settings; a red dot on the settings icon when one is available; optional background download and install on quit; GitHub Releases first, COS fallback |
 | Packaging | electron-builder produces an NSIS installer and a portable single exe |
+| Sync | Windows and Android pair with one sync code through the self-hosted HTTPS service; reading progress only, matched by SHA-256 file identity |
 
 ## Fanqie offline reading
 
@@ -70,6 +71,19 @@ The downloader keeps its resumable cache in `%APPDATA%\moyu-mini\fanqie-cache`; 
 | Windows | Windows 11, x64 | NSIS installer, portable single exe |
 
 The project is developed and tested on Windows 11 only. Other platforms are unverified.
+
+## Android reader and progress sync
+
+`android/` is a Kotlin + Jetpack Compose native reader (`com.kazamakaede.moyureader`) with local TXT/MD/LOG/EPUB import, chapter navigation, typography/theme controls and an immersive mode; it contains no ads or analytics SDKs.
+
+Reading progress is matched across devices by the SHA-256 of the file bytes (`bookId`). Generate a sync code in Windows Settings → Reading sync and enter the same code on Android. The default service URL is `https://moyu.liaoym.cloud`, where nginx proxies `/api/` to `sync-service/` (Spring Boot 3 + SQLite). Only progress metadata is stored on the server; book files are never uploaded.
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Development
 
