@@ -1,6 +1,6 @@
 {
   "name": "moyu-mini",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "private": true,
   "description": "A lightweight transparent mini browser for Windows.",
   "author": "kazama",
