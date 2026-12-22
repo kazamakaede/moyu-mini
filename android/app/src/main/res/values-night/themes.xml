@@ -1,0 +1,12 @@
+<resources>
+  <style name="Theme.MoyuReader" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#000000</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+    <item name="android:enforceNavigationBarContrast">false</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+    <item name="android:colorAccent">#0A84FF</item>
+  </style>
+</resources>

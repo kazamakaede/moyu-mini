@@ -14,6 +14,13 @@ const startPage = ref('')
 const searchError = ref('')
 const startError = ref('')
 
+const syncServerUrl = ref('')
+const syncCodeInput = ref('')
+const syncDeviceName = ref('')
+const syncBusy = ref(false)
+const syncMessage = ref('')
+const syncError = ref('')
+
 function sync(next: AppState): void {
   state.value = next
   document.documentElement.dataset.theme = next.theme
@@ -28,6 +35,9 @@ onMounted(async () => {
   customName.value = initial.customSearchName
   customUrl.value = initial.customSearchUrl
   startPage.value = initial.startPageUrl
+  syncServerUrl.value = initial.sync.serverUrl
+  syncDeviceName.value = initial.sync.deviceName
+  syncCodeInput.value = await api.getSyncCode()
 })
 
 onBeforeUnmount(() => {
@@ -218,6 +228,77 @@ function onRestoreChange(event: Event): void {
 function openTutorial(): void {
   void api.openTutorial()
 }
+
+const syncState = computed(() => state.value?.sync ?? null)
+const syncConfigured = computed(() => syncState.value?.configured ?? false)
+const syncBusyNow = computed(() => syncBusy.value || syncState.value?.status === 'syncing')
+const syncStatusText = computed(() => {
+  const info = syncState.value
+  if (!info) return ''
+  if (!info.configured) return '未配置同步码'
+  if (info.status === 'syncing') return '正在同步…'
+  if (info.status === 'error') return info.message || '同步失败'
+  if (info.status === 'ok') return info.message || '已同步'
+  return info.message || '尚未同步'
+})
+const syncLastAt = computed(() => {
+  const value = syncState.value?.lastSyncAt
+  return value ? new Date(value).toLocaleString() : ''
+})
+
+async function createSyncSpace(): Promise<void> {
+  syncBusy.value = true
+  syncMessage.value = ''
+  syncError.value = ''
+  try {
+    const result = await api.createSyncSpace(syncServerUrl.value.trim())
+    if (!result.ok) {
+      syncError.value = result.message
+      return
+    }
+    if (result.syncCode) syncCodeInput.value = result.syncCode
+    syncMessage.value = result.message
+  } finally {
+    syncBusy.value = false
+  }
+}
+
+async function saveSyncSettings(): Promise<void> {
+  syncBusy.value = true
+  syncMessage.value = ''
+  syncError.value = ''
+  try {
+    const code = syncCodeInput.value.trim()
+    const result = await api.setSyncSettings(
+      syncServerUrl.value.trim(),
+      syncDeviceName.value.trim(),
+      code || undefined
+    )
+    if (!result.ok) {
+      syncError.value = result.message
+      return
+    }
+    syncMessage.value = result.message
+  } finally {
+    syncBusy.value = false
+  }
+}
+
+async function syncNow(): Promise<void> {
+  syncBusy.value = true
+  syncMessage.value = ''
+  syncError.value = ''
+  try {
+    const result = await api.syncNow()
+    if (!result.ok) {
+      syncError.value = result.message
+      return
+    }
+    syncMessage.value = result.message
+  } finally {
+    syncBusy.value = false
+  }
+}
 </script>
 
 <template>
@@ -407,6 +488,45 @@ function openTutorial(): void {
         <button class="btn" @click="saveStartPage">保存</button>
         <button class="btn ghost" @click="useBuiltinStart">使用内置起始页</button>
       </div>
+    </section>
+
+    <section class="section">
+      <h2>阅读同步</h2>
+      <div class="row">
+        <span class="label">服务地址</span>
+        <input
+          v-model="syncServerUrl"
+          class="input"
+          placeholder="https://moyu.liaoym.cloud"
+          spellcheck="false"
+        />
+      </div>
+      <div class="row">
+        <span class="label">同步码</span>
+        <input
+          v-model="syncCodeInput"
+          class="input"
+          placeholder="粘贴同步码，或点击生成"
+          spellcheck="false"
+        />
+      </div>
+      <div class="row">
+        <span class="label">设备名</span>
+        <input v-model="syncDeviceName" class="input" placeholder="例如：我的 Windows" />
+      </div>
+      <div class="row actions">
+        <button class="btn ghost" :disabled="syncBusyNow" @click="createSyncSpace">
+          生成同步码
+        </button>
+        <button class="btn" :disabled="syncBusyNow" @click="saveSyncSettings">保存</button>
+        <button class="btn ghost" :disabled="syncBusyNow || !syncConfigured" @click="syncNow">
+          {{ syncState?.status === 'syncing' ? '同步中…' : '立即同步' }}
+        </button>
+      </div>
+      <p class="hint">同步码用于配对 Windows 和 Android 端，只同步阅读进度；请勿把同步码发给他人。{{ syncLastAt ? `上次同步：${syncLastAt}` : '' }}</p>
+      <p class="hint">当前状态：{{ syncStatusText }}</p>
+      <p v-if="syncMessage" class="hint">{{ syncMessage }}</p>
+      <p v-if="syncError" class="error">{{ syncError }}</p>
     </section>
 
     <section class="section">

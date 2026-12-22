@@ -52,6 +52,7 @@ moyu-mini 是 Windows 11 上的透明隐身小窗浏览器。它把网页、B �
 | 配置 | 窗口位置、透明度、置顶、隐身、主题、标签、阅读进度、阅读标签与排版持久化到 `userData/config.json` |
 | 更新 | 设置页检查更新；有新版本时工具栏设置图标显示红点；可选自动下载并在退出时安装；优先 GitHub Releases，失败时回退 COS |
 | 打包 | electron-builder 生成 NSIS 安装包与免安装单文件，图标为 `build/icon.ico` |
+| 阅读同步 | Windows 与 Android 用同一同步码配对，经自建 HTTPS 服务同步阅读进度（仅进度，不含书籍和排版），按 `updatedAt` 最后写入优先 |
 
 ## 番茄离线阅读
 
@@ -70,6 +71,19 @@ moyu-mini 是 Windows 11 上的透明隐身小窗浏览器。它把网页、B �
 | Windows | Windows 11，x64 | NSIS 安装包、免安装单文件 |
 
 项目目前只针对 Windows 11 开发和测试；其他平台没有验证过。
+
+## Android 阅读器与进度同步
+
+`android/` 是 Kotlin + Jetpack Compose 的 Android 原生阅读器（包名 `com.kazamakaede.moyureader`），支持导入 TXT/MD/LOG/EPUB、章节切换、字号/行距/主题和沉浸阅读；不包含广告或统计 SDK。
+
+阅读进度以文件字节的 SHA-256（`bookId`）跨设备匹配。Windows 端在设置 → 阅读同步里生成同步码，Android 端在设置里填入同一个同步码；默认服务地址为 `https://moyu.liaoym.cloud`，nginx 将 `/api/` 反向代理到 `sync-service/`。服务端使用 Spring Boot 3 + SQLite，只保存阅读进度元数据，不保存书籍文件。
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+产物为 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
 ## 开发
 
@@ -118,6 +132,8 @@ npm run dist
 | `src/preload` | 两套桥：`window.api` / `window.tutorialApi`（宿主页面）与 `window.readerApi`（阅读器） |
 | `src/renderer` | 三个入口：宿主页面（chrome + `<webview>` 标签 + 设置/教程覆盖层）、空白起始页、TXT/EPUB 阅读器 |
 | `src/shared` | IPC 频道、`AppState` / `AppConfig` 类型、尺寸与范围常量 |
+| `sync-service` | 自建阅读进度同步服务：Spring Boot 3 + SQLite，同步码鉴权、增量拉取与 LWW 推送 |
+| `android` | Android 原生阅读器：Kotlin + Jetpack Compose，本地阅读与跨设备进度同步 |
 
 几个关键模块：
 

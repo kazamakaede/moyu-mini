@@ -1,11 +1,17 @@
 import { dialog, ipcMain } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AppState, FanqieFormat, ThemeMode } from '../shared/types'
+import type {
+  AppState,
+  FanqieFormat,
+  ReadingProgressRecord,
+  ThemeMode
+} from '../shared/types'
 import type { WindowController } from './windowController'
 import type { TabManager } from './tabManager'
 import type { AudioController } from './audioService'
 import type { FanqieDownloadService } from './fanqie/downloadService'
 import type { UpdateService } from './updateService'
+import type { SyncService } from './syncService'
 import { clampOpacity } from './surface'
 import {
   flushConfig,
@@ -35,6 +41,7 @@ export interface IpcDeps {
   audio: AudioController
   fanqieDownload: FanqieDownloadService
   updates: UpdateService
+  syncService: SyncService
   buildState: () => AppState
   onChange: () => void
   openTutorial: () => void
@@ -122,7 +129,9 @@ export function registerIpc(deps: IpcDeps): void {
         if (!picked) return false
         target = picked.path
       }
-      tabs.openReader(await readBookFile(target))
+      const data = await readBookFile(target)
+      await deps.syncService.syncBeforeOpen()
+      tabs.openReader(data)
       return true
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -288,33 +297,96 @@ export function registerIpc(deps: IpcDeps): void {
     return tabs.getReaderDataByWebContents(event.sender.id)
   })
 
-  ipcMain.handle(IPC.readerGetState, (_event, path: unknown) => {
+  ipcMain.handle(IPC.readerGetState, (_event, bookIdRaw: unknown, fallbackPathRaw: unknown) => {
     const config = getConfig()
-    const key = String(path ?? '')
+    const bookId = typeof bookIdRaw === 'string' ? bookIdRaw.trim().slice(0, 256) : ''
+    const fallbackPath = typeof fallbackPathRaw === 'string' ? fallbackPathRaw : ''
+    let record = bookId ? config.readerBookProgress[bookId] : undefined
+    if (!record && bookId && fallbackPath) {
+      const legacy = config.readerProgress[fallbackPath]
+      if (legacy) {
+        record = {
+          bookId,
+          title: config.readerTitles[fallbackPath] ?? '',
+          chapter: Math.max(0, Math.floor(legacy.chapter)),
+          chapterTitle: '',
+          ratio: Math.min(1, Math.max(0, legacy.ratio)),
+          totalChapters: 0,
+          updatedAt: 0,
+          deviceId: config.deviceId,
+          deviceName: config.deviceName
+        }
+        updateConfig({ readerBookProgress: { ...config.readerBookProgress, [bookId]: record } })
+      }
+    }
     return {
       fontSize: config.readerFontSize,
       lineHeight: config.readerLineHeight,
-      progress: config.readerProgress[key] ?? null
+      progress: record
+        ? {
+            chapter: record.chapter,
+            ratio: record.ratio,
+            chapterTitle: record.chapterTitle
+          }
+        : null
     }
   })
 
-  ipcMain.handle(IPC.readerSaveProgress, (_event, path: unknown, progress: unknown) => {
-    const key = String(path ?? '')
-    if (!key) return
-    const data = (progress ?? {}) as { chapter?: unknown; ratio?: unknown }
+  ipcMain.handle(IPC.readerSaveProgress, (_event, bookIdRaw: unknown, progress: unknown) => {
+    const bookId = typeof bookIdRaw === 'string' ? bookIdRaw.trim().slice(0, 256) : ''
+    if (!bookId) return
+    const data = (progress ?? {}) as {
+      chapter?: unknown
+      ratio?: unknown
+      chapterTitle?: unknown
+      totalChapters?: unknown
+      title?: unknown
+    }
     const chapter = Number(data.chapter)
-    const ratio = Number(data.ratio)
     if (!Number.isFinite(chapter) || chapter < 0) return
-    updateConfig({
-      readerProgress: {
-        ...getConfig().readerProgress,
-        [key]: {
-          chapter: Math.floor(chapter),
-          ratio: Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0
-        }
-      }
-    })
+    const ratio = Number(data.ratio)
+    const totalChapters = Number(data.totalChapters)
+    const config = getConfig()
+    const previous = config.readerBookProgress[bookId]
+    const record: ReadingProgressRecord = {
+      bookId,
+      title:
+        typeof data.title === 'string' && data.title.trim()
+          ? data.title.trim().slice(0, 300)
+          : (previous?.title ?? ''),
+      chapter: Math.floor(chapter),
+      chapterTitle:
+        typeof data.chapterTitle === 'string'
+          ? data.chapterTitle.trim().slice(0, 200)
+          : (previous?.chapterTitle ?? ''),
+      ratio: Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0,
+      totalChapters:
+        Number.isFinite(totalChapters) && totalChapters >= 0
+          ? Math.floor(totalChapters)
+          : (previous?.totalChapters ?? 0),
+      updatedAt: Date.now(),
+      deviceId: config.deviceId,
+      deviceName: config.deviceName
+    }
+    updateConfig({ readerBookProgress: { ...config.readerBookProgress, [bookId]: record } })
+    deps.syncService.onLocalProgressChanged(bookId)
   })
+
+  ipcMain.handle(IPC.syncSetSettings, (_event, serverUrl: unknown, deviceName: unknown, syncCode: unknown) => {
+    return deps.syncService.setSettings(
+      String(serverUrl ?? ''),
+      String(deviceName ?? ''),
+      typeof syncCode === 'string' ? syncCode : undefined
+    )
+  })
+
+  ipcMain.handle(IPC.syncCreateSpace, (_event, serverUrl: unknown) => {
+    return deps.syncService.createSpace(String(serverUrl ?? ''))
+  })
+
+  ipcMain.handle(IPC.syncGetCode, () => deps.syncService.getSyncCode())
+
+  ipcMain.handle(IPC.syncNow, () => deps.syncService.syncNow())
 
   ipcMain.handle(IPC.readerSetTypography, (_event, fontSize: unknown, lineHeight: unknown) => {
     const size = Number(fontSize)

@@ -31,6 +31,38 @@ export interface AudioOutput {
 export interface ReaderProgress {
   chapter: number
   ratio: number
+  chapterTitle?: string
+  totalChapters?: number
+  title?: string
+}
+
+export interface ReadingProgressRecord {
+  bookId: string
+  title: string
+  chapter: number
+  chapterTitle: string
+  ratio: number
+  totalChapters: number
+  updatedAt: number
+  deviceId: string
+  deviceName: string
+}
+
+export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'error'
+
+export interface SyncState {
+  configured: boolean
+  serverUrl: string
+  deviceName: string
+  status: SyncStatus
+  message: string
+  lastSyncAt: number | null
+}
+
+export interface SyncActionResult {
+  ok: boolean
+  message: string
+  syncCode?: string
 }
 
 export interface ReaderState {
@@ -56,6 +88,7 @@ export interface ActiveTabRef {
 
 export interface ReaderData {
   path: string
+  bookId: string
   title: string
   author?: string
   kind: 'text' | 'epub'
@@ -89,8 +122,8 @@ export interface FanqieDownloadState {
 
 export interface ReaderApi {
   getData(): Promise<ReaderData | null>
-  getState(path: string): Promise<ReaderState>
-  saveProgress(path: string, progress: ReaderProgress): Promise<void>
+  getState(bookId: string, fallbackPath?: string): Promise<ReaderState>
+  saveProgress(bookId: string, progress: ReaderProgress): Promise<void>
   setTypography(fontSize: number, lineHeight: number): Promise<void>
   setImmersive(immersive: boolean): Promise<void>
   onDataChanged(callback: () => void): () => void
@@ -154,6 +187,7 @@ export interface AppState {
   settingsOpen: boolean
   tutorialOpen: boolean
   readerImmersive: boolean
+  sync: SyncState
   readerPreloadUrl: string
   update: UpdateState
 }
@@ -185,6 +219,14 @@ export interface AppConfig {
   readerLineHeight: number
   readerProgress: Record<string, ReaderProgress>
   readerTitles: Record<string, string>
+  readerBookProgress: Record<string, ReadingProgressRecord>
+  syncServerUrl: string
+  syncCode: string
+  deviceId: string
+  deviceName: string
+  lastSyncRevision: number
+  syncLastSyncAt: number | null
+  syncPendingBookIds: string[]
 }
 
 export interface RendererApi {
@@ -232,4 +274,12 @@ export interface RendererApi {
   closeWindow(): Promise<void>
   registerTabView(tabId: number, webContentsId: number): void
   uiReady(): void
+  setSyncSettings(
+    serverUrl: string,
+    deviceName: string,
+    syncCode?: string
+  ): Promise<SyncActionResult>
+  createSyncSpace(serverUrl: string): Promise<SyncActionResult>
+  getSyncCode(): Promise<string>
+  syncNow(): Promise<SyncActionResult>
 }

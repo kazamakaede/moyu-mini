@@ -65,7 +65,13 @@ const api: RendererApi = {
   closeWindow: () => ipcRenderer.invoke(IPC.close),
   registerTabView: (tabId: number, webContentsId: number) =>
     ipcRenderer.send(IPC.tabRegisterView, tabId, webContentsId),
-  uiReady: () => ipcRenderer.send(IPC.appUiReady)
+  uiReady: () => ipcRenderer.send(IPC.appUiReady),
+  setSyncSettings: (serverUrl: string, deviceName: string, syncCode?: string) =>
+    ipcRenderer.invoke(IPC.syncSetSettings, serverUrl, deviceName, syncCode),
+  createSyncSpace: (serverUrl: string) =>
+    ipcRenderer.invoke(IPC.syncCreateSpace, serverUrl),
+  getSyncCode: () => ipcRenderer.invoke(IPC.syncGetCode) as Promise<string>,
+  syncNow: () => ipcRenderer.invoke(IPC.syncNow)
 }
 
 const tutorialApi: TutorialApi = {
