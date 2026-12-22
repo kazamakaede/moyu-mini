@@ -1,0 +1,9 @@
+server:
+  port: 8787
+
+spring:
+  datasource:
+    url: jdbc:sqlite:${SYNC_DB_PATH:sync.db}
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 1

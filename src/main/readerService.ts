@@ -1,5 +1,6 @@
 import { dialog } from 'electron'
 import type { BrowserWindow, OpenDialogOptions } from 'electron'
+import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { ReaderData } from '../shared/types'
@@ -46,12 +47,17 @@ export async function readTxtFile(path: string): Promise<PickedTxtFile> {
   return { path, title: basename(path), bytes }
 }
 
+export function bookIdForBytes(bytes: Uint8Array): string {
+  return `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+}
+
 export async function readBookFile(path: string): Promise<ReaderData> {
   const displayTitle = getConfig().readerTitles[path]
   if (extname(path).toLowerCase() !== '.epub') {
     const picked = await readTxtFile(path)
     return {
       path: picked.path,
+      bookId: bookIdForBytes(picked.bytes),
       title: displayTitle || picked.title,
       kind: 'text',
       bytes: new Uint8Array(picked.bytes)
@@ -67,6 +73,7 @@ export async function readBookFile(path: string): Promise<ReaderData> {
   const book = await parseEpub(bytes, title)
   return {
     path,
+    bookId: bookIdForBytes(bytes),
     title: displayTitle || book.title || title,
     author: book.author,
     kind: 'epub',

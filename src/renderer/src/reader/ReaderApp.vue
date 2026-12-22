@@ -12,7 +12,9 @@ interface DisplayChapter {
 const status = ref<'loading' | 'error' | 'ready'>('loading')
 const errorText = ref('')
 const bookPath = ref('')
+const bookId = ref('')
 const bookTitle = ref('')
+const bookSyncTitle = ref('')
 const bookKind = ref<'text' | 'epub'>('text')
 const chapters = ref<DisplayChapter[]>([])
 const chapterIndex = ref(0)
@@ -33,15 +35,22 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.round(value))
 })
 
+function progressPayload(): ReaderProgress {
+  return {
+    chapter: chapterIndex.value,
+    ratio: scrollRatio.value,
+    chapterTitle: currentChapter.value?.title ?? '',
+    totalChapters: chapters.value.length,
+    title: bookSyncTitle.value
+  }
+}
+
 function scheduleSave(): void {
-  if (restoring || !bookPath.value) return
+  if (restoring || !bookId.value) return
   if (saveTimer) window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     saveTimer = null
-    void window.readerApi.saveProgress(bookPath.value, {
-      chapter: chapterIndex.value,
-      ratio: scrollRatio.value
-    })
+    void window.readerApi.saveProgress(bookId.value, progressPayload())
   }, 500)
 }
 
@@ -134,7 +143,9 @@ async function applyData(data: ReaderData | null): Promise<void> {
     return
   }
   bookPath.value = data.path
+  bookId.value = data.bookId
   bookTitle.value = data.author ? `${data.title} · ${data.author}` : data.title
+  bookSyncTitle.value = data.title
   bookKind.value = data.kind
   document.title = data.title
   if (data.pending) {
@@ -153,7 +164,7 @@ async function applyData(data: ReaderData | null): Promise<void> {
     }))
   }
   if (chapters.value.length === 0) throw new Error('没有找到可读章节')
-  const state = await window.readerApi.getState(data.path)
+  const state = await window.readerApi.getState(data.bookId, data.path)
   fontSize.value = state.fontSize
   lineHeight.value = state.lineHeight
   status.value = 'ready'
@@ -188,11 +199,8 @@ onBeforeUnmount(() => {
   unsubscribeData?.()
   unsubscribeImmersive?.()
   if (saveTimer) window.clearTimeout(saveTimer)
-  if (bookPath.value) {
-    void window.readerApi.saveProgress(bookPath.value, {
-      chapter: chapterIndex.value,
-      ratio: scrollRatio.value
-    })
+  if (bookId.value) {
+    void window.readerApi.saveProgress(bookId.value, progressPayload())
   }
 })
 </script>

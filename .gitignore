@@ -8,3 +8,15 @@ dist/
 /.test-tools/
 .env
 .env.local
+sync-service/target/
+sync-service/sync.db*
+sync-service/data/
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/keystore.properties
+android/signing/
+android/dist/
+android/.idea/
+android/**/build/
+android/*.iml
