@@ -223,7 +223,8 @@ fun MoyuPrimaryButton(
       Text(
         text = text,
         color = if (enabled) palette.onAccent else palette.secondaryLabel,
-        style = MaterialTheme.typography.labelLarge
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1
       )
     }
   }
@@ -243,7 +244,7 @@ fun MoyuSecondaryButton(
   val active = enabled && !loading
   Row(
     modifier = modifier
-      .height(44.dp)
+      .height(48.dp)
       .pressScale(interaction, active)
       .clip(CircleShape)
       .background(palette.fill)

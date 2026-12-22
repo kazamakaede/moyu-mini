@@ -14,7 +14,8 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "dist": "npm run build && electron-builder --win --publish never",
     "dist:dir": "npm run build && electron-builder --win --dir",
-    "release:cos": "node scripts/publish-cos.mjs"
+    "release:cos": "node scripts/publish-cos.mjs",
+    "release:android": "node scripts/publish-android.mjs"
   },
   "build": {
     "appId": "com.kazama.workspace",

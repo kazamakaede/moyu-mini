@@ -15,6 +15,18 @@ Release 产物：`app/build/outputs/apk/release/app-release.apk`。正式包使�
 
 需要 JDK 17 与 Android SDK（`compileSdk 35`）；本地 `local.properties` 中的 `sdk.dir` 指向本机 SDK，该文件不入库。
 
+## 发布与自更新
+
+Android 端通过 COS 作为独立更新源，不需要发 GitHub Release：
+
+1. 修改 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`（`versionCode` 必须递增）。
+2. 运行 `./gradlew assembleRelease`。
+3. 在仓库根目录运行 `npm run release:android`：脚本会把 `app/build/outputs/apk/release/app-release.apk` 复制为 `android/dist/MOYU-Reader-<版本>.apk`，上传到 COS `moyu-mini/android/<版本>/MOYU-Reader-<版本>.bin`，最后覆盖 `moyu-mini/android/latest.json`（`Cache-Control: no-cache`）。COS 默认域名禁止分发 `.apk` 后缀或 APK Content-Type，所以对象以 `.bin` 存放，客户端下载后再按 APK 校验安装。
+
+App 内「设置 → 应用更新」会读取 `https://moyu-mini-1456579384.cos.ap-guangzhou.myqcloud.com/moyu-mini/android/latest.json`，按 `versionCode` 比较版本；启动时也会静默检查并在发现新版本时弹提示。下载的 APK 会校验大小与 SHA-256，安装时通过 `PackageInstaller` 调起系统确认框（首次需允许「安装未知应用」），失败时可改用系统安装器打开。清单上传前会检查线上 `versionCode`，低于或等于线上版本时脚本会中止。
+
+更新日志维护在 `CHANGELOG.md`：每版一个 `## <versionName>` 段落，每条说明以 `- ` 开头；`npm run release:android` 会自动把当前版本段落提取为 `latest.json` 的 `notes` 数组，App 的新版本提示抽屉和设置页「应用更新」卡片会展示这些内容。
+
 ## 测试
 
 ```bash

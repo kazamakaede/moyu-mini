@@ -103,6 +103,7 @@ fun LibraryScreen(
   val motion = LocalMotionEnabled.current
   val books by repo.books.collectAsState()
   val storeLinks by repo.storeLinks.collectAsState()
+  val updateState by repo.updater.state.collectAsState()
   val downloadState by repo.storeDownloadManager.state.collectAsState()
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -214,6 +215,7 @@ fun LibraryScreen(
         LibraryHeader(
           bookCount = books.size,
           importing = importing,
+          hasUpdate = updateState.info != null,
           onImport = { launchImport() },
           onSettings = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -381,6 +383,7 @@ fun LibraryScreen(
 private fun LibraryHeader(
   bookCount: Int,
   importing: Boolean,
+  hasUpdate: Boolean,
   onImport: () -> Unit,
   onSettings: () -> Unit
 ) {
@@ -409,11 +412,24 @@ private fun LibraryHeader(
         onClick = onImport,
         enabled = !importing
       )
-      MoyuCircleButton(
-        icon = MoyuIcons.Sliders,
-        contentDescription = "设置",
-        onClick = onSettings
-      )
+      Box {
+        MoyuCircleButton(
+          icon = MoyuIcons.Sliders,
+          contentDescription = "设置",
+          onClick = onSettings
+        )
+        if (hasUpdate) {
+          Box(
+            Modifier
+              .align(Alignment.TopEnd)
+              .padding(top = 3.dp, end = 3.dp)
+              .size(10.dp)
+              .clip(CircleShape)
+              .background(palette.error)
+              .border(1.5.dp, palette.background, CircleShape)
+          )
+        }
+      }
     }
   }
 }

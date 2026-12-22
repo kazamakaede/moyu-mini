@@ -6,6 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -816,14 +820,18 @@ fun ReaderScreen(
             .glassSurface(palette, CircleShape),
           contentAlignment = Alignment.Center
         ) {
-          Text(
-            text = bookData?.book?.title ?: "阅读",
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 14.dp)
-          )
+          if (loading) {
+            ReaderTitleSkeleton(motion)
+          } else {
+            Text(
+              text = bookData?.book?.title ?: "阅读",
+              style = MaterialTheme.typography.labelLarge,
+              color = palette.label,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(horizontal = 14.dp)
+            )
+          }
         }
       }
     }
@@ -1629,6 +1637,33 @@ private fun formatFontSize(size: Long): String {
   } else {
     "${kb.roundToInt().coerceAtLeast(1)} KB"
   }
+}
+
+@Composable
+private fun ReaderTitleSkeleton(motion: Boolean) {
+  val palette = LocalMoyuPalette.current
+  val alpha = if (motion) {
+    val transition = rememberInfiniteTransition(label = "readerTitleSkeleton")
+    val animated by transition.animateFloat(
+      initialValue = 0.55f,
+      targetValue = 1f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 900),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "readerTitleSkeletonAlpha"
+    )
+    animated
+  } else {
+    1f
+  }
+  Box(
+    Modifier
+      .width(96.dp)
+      .height(12.dp)
+      .clip(CircleShape)
+      .background(palette.fillStrong.copy(alpha = alpha))
+  )
 }
 
 @Composable
