@@ -46,7 +46,26 @@ for (const artifact of artifacts) {
     process.exit(1)
   }
   artifact.size = info.size
-  artifact.sizeLabel = `${Math.round(info.size / 1024 / 1024)} MB`
+}
+
+try {
+  const gradle = await readFile(join(root, 'android', 'app', 'build.gradle.kts'), 'utf8')
+  const androidVersion = /versionName\s*=\s*"([^"]+)"/.exec(gradle)?.[1]
+  if (androidVersion) {
+    const androidName = `MOYU-Reader-${androidVersion}.apk`
+    const androidPath = join(root, 'android', 'dist', androidName)
+    const androidInfo = await stat(androidPath).catch(() => null)
+    if (androidInfo?.isFile() && androidInfo.size > 0) {
+      artifacts.push({ id: 'android', name: androidName, path: androidPath, size: androidInfo.size })
+    }
+  }
+} catch {
+  // Android 工程不存在时忽略
+}
+
+for (const artifact of artifacts) {
+  const mb = artifact.size / 1024 / 1024
+  artifact.sizeLabel = `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`
 }
 
 async function sha256(path) {

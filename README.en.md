@@ -5,7 +5,7 @@
 <h1 align="center">MOYU-MINI</h1>
 
 <p align="center">
-  A lighter, stealthier mini browser for Windows 11.
+  A lighter, stealthier mini browser for Windows 11 — plus a native Android reader.
 </p>
 
 <p align="center">
@@ -19,6 +19,9 @@
   <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white" />
   <img alt="Windows" src="https://img.shields.io/badge/Platform-Windows%2011-0078d4?logo=windows&logoColor=white" />
+  <img alt="Android" src="https://img.shields.io/badge/Platform-Android%208%2B-3ddc84?logo=android&logoColor=white" />
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.0-7f52ff?logo=kotlin&logoColor=white" />
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-1.7-4285f4?logo=jetpackcompose&logoColor=white" />
 </p>
 
 <p align="center">
@@ -33,7 +36,7 @@ moyu-mini is a transparent mini browser for Windows 11. It puts web pages, Bilib
 
 A single host renderer hosts the UI: web tabs and the reader run in `<webview>` elements inside the host, and settings and the tutorial are overlays in the host. The app lives in the system tray instead of the taskbar. Stealth does not call `hide()`: it sets window opacity to zero and enables mouse pass-through, so there is no show/hide animation and playing media is not interrupted (media is paused when stealth is triggered).
 
-It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback, v0.1.8 moves to a single-surface layout (`<webview>` tabs and settings/tutorial overlays), fixes flashes on startup, settings, tutorial and local novel loading, and removes the tab loading dot, and v0.1.9 adds an immersive reader mode that hides the outer toolbars, expands the reading area, and exits with Esc or a bottom-left button, and v0.2.0 adds Windows–Android reading progress sync plus a native Android reader (book store downloads, online fonts, open-with file handling, and volume-key page turns).
+It also includes a TXT/MD/LOG/EPUB reader and one-click offline download for Fanqie novels. The repository also ships a standalone-quality native Android reader in `android/` with local reading, Fanqie book store downloads, an online font library, open-with file handling and cross-device progress sync — see "Android native reader" below. v0.1.2 added headphone-aware muting, v0.1.3 added offline Fanqie reading, v0.1.4 stabilized window bounds and reader-first restore and added smooth scrolling plus page-turn animation, v0.1.5 fixed flicker on first tab switches and tray restore, v0.1.6 adds a first-launch tutorial and makes the theme light by default with a follow-system option, v0.1.7 adds update checks, using GitHub Releases first and COS as a fallback, v0.1.8 moves to a single-surface layout (`<webview>` tabs and settings/tutorial overlays), fixes flashes on startup, settings, tutorial and local novel loading, and removes the tab loading dot, and v0.1.9 adds an immersive reader mode that hides the outer toolbars, expands the reading area, and exits with Esc or a bottom-left button, and v0.2.0 adds Windows–Android reading progress sync plus a native Android reader (book store downloads, online fonts, open-with file handling, and volume-key page turns).
 
 ## Features
 
@@ -68,22 +71,63 @@ The downloader keeps its resumable cache in `%APPDATA%\moyu-mini\fanqie-cache`; 
 
 | Platform | Requirement | Package |
 | --- | --- | --- |
-| Windows | Windows 11, x64 | NSIS installer, portable single exe |
+| Windows | Windows 11, x64 | NSIS installer, portable single exe (desktop v0.2.0) |
+| Android | Android 8.0+ (API 26+) | Signed APK (Android reader v0.3.0, versioned separately) |
 
-The project is developed and tested on Windows 11 only. Other platforms are unverified.
+## Android native reader
 
-## Android reader and progress sync
+`android/` is a standalone-quality native Android reader (Kotlin + Jetpack Compose, package `com.kazamakaede.moyureader`) with no ads and no analytics SDK. Books, progress, covers and font caches stay on the device.
 
-`android/` is a Kotlin + Jetpack Compose native reader (`com.kazamakaede.moyureader`) with local TXT/MD/LOG/EPUB import, chapter navigation, typography/theme controls and an immersive mode; it contains no ads or analytics SDKs.
+### Reading experience
 
-Reading progress is matched across devices by the SHA-256 of the file bytes (`bookId`). Generate a sync code in Windows Settings → Reading sync and enter the same code on Android. The default service URL is `https://moyu.liaoym.cloud`, where nginx proxies `/api/` to `sync-service/` (Spring Boot 3 + SQLite). Only progress metadata is stored on the server; book files are never uploaded.
+- Horizontal paged reading: tap the left/right third to turn pages, tap the center to toggle chrome; volume-key page turns (**volume down = next page, volume up = previous page**) without changing system volume while reading.
+- Running chapter title at the top of each page, "Chapter N of M" plus the chapter title on chapter-start pages; display-cutout safe area with chrome drawn over the text.
+- Font size 12–32, line height 1.4–2.0, light / dark / follow-system themes; springs are disabled when system animations are turned off.
+- Local TXT / MD / LOG / EPUB chapters; EPUB parsing skips navigation/TOC and synopsis pages and keeps main chapters only.
+
+### Book store
+
+- Fanqie male/female reading and new-book rankings plus title/author search; view details and download EPUB straight into the bookshelf.
+- Rankings and covers are cached for 30 minutes and silently preloaded at launch; refreshes diff the ranking IDs and only fetch details for new books; covers are cached by book ID.
+- Update reminders for serialized books: unfinished downloaded books are checked quietly at launch, an "update" badge appears on covers, and updating re-downloads the EPUB, replaces the local file and migrates reading progress by chapter title without creating duplicates.
+- Requires a self-hosted Tomato-Novel-Downloader web service (default `https://moyu.liaoym.cloud/tomato/`, password configured in the app).
+
+### Fonts
+
+- Built-in system serif/sans plus an online open-source font library (`https://moyu.liaoym.cloud/fonts/`): LXGW WenKai, Zhuque Fangsong, Noto Sans SC, Yozai and Smiley Sans — all SIL OFL 1.1.
+- Font lists and tiny preview subsets load on demand; font files download on selection and cache offline. The chosen font drives body text, chapter titles and settings preview and triggers repagination.
+- Local TTF / OTF / TTC import and deletion are supported. Adding a font later only needs a file and an `index.json` update under `/var/www/moyu/fonts/` on the server.
+
+### File associations and UI
+
+- Registered as an "open with" target for TXT / EPUB: files chosen from WeChat or a file manager are copied into app-private storage and opened directly in the reader; reopening the same file reuses the existing record and progress.
+- Floating glass bottom tab bar for Library / Store, predictive back, dark-aware status icons and transparent navigation bar.
+
+### Progress sync
+
+- Shared protocol with the Windows desktop app: `bookId` is the SHA-256 of the file bytes, positions match by chapter title then index, and LWW merges by `updatedAt` (then `deviceId`).
+- Generate a sync code in Windows Settings → Reading sync and enter it on Android; default server `https://moyu.liaoym.cloud`. Only progress metadata is synced — never book files, covers or typography.
+
+### Install and build
+
+- Download `MOYU-Reader-<version>.apk` from the [website](https://moyu.liaoym.cloud/#download) or GitHub Releases.
+- Build from source:
 
 ```bash
 cd android
-./gradlew assembleDebug
+./gradlew.bat testDebugUnitTest      # unit tests
+./gradlew.bat assembleRelease        # signed release APK -> app/build/outputs/apk/release/app-release.apk
 ```
 
-The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+Release signing config lives in `android/keystore.properties` and `android/signing/` (not committed).
+
+## Progress sync service
+
+`sync-service/` is the shared Spring Boot 3 + SQLite service: `POST /api/v1/spaces` creates a sync code, and `GET/PUT /api/v1/progress` provides incremental pulls and LWW pushes. Online at `https://moyu.liaoym.cloud` (nginx proxies `/api/` to `127.0.0.1:18787`; systemd `moyu-sync.service`; SQLite `/var/lib/moyu-sync/sync.db`). Only progress metadata is stored, never book files.
+
+```bash
+cd sync-service && mvn -q -DskipTests package
+```
 
 ## Development
 
@@ -109,6 +153,9 @@ npm run build       # build to out/
 npm run dist        # package the NSIS installer + portable exe into dist/
 npm run dist:dir    # build the unpacked directory only (for debugging)
 npm run release:cos # upload artifacts to COS and update the website (needs .env)
+cd android && ./gradlew.bat testDebugUnitTest   # Android unit tests
+cd android && ./gradlew.bat assembleRelease     # Android signed release APK
+cd sync-service && mvn -q -DskipTests package   # build the sync service jar
 ```
 
 The first package run downloads Electron and NSIS components. On a restricted network:
@@ -158,8 +205,8 @@ EPUB parsing uses `jszip`, `linkedom` and `sanitize-html`. They are excluded fro
 
 ## Known limitations
 
-- Windows 11 x64 only.
-- Fanqie and Bilibili page structures and anti-bot rules change over time; adapters may need updates.
+- Desktop is Windows 11 x64 only; Android requires Android 8.0+.
+- Fanqie and Bilibili page structures and anti-bot rules change over time; adapters may need updates. The Android store depends on the self-hosted downloader service, and its font library is hosted on `moyu.liaoym.cloud`.
 - Fanqie offline downloads support publicly readable books only; VIP/login-only books fail, and you must provide the Windows executable of Tomato-Novel-Downloader yourself.
 - The portable build cannot auto-update; download the new version manually.
 - The first EPUB implementation renders text and basic formatting only; covers and illustrations are not shown.

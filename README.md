@@ -5,7 +5,7 @@
 <h1 align="center">MOYU-MINI</h1>
 
 <p align="center">
-  摸鱼迷你窗 · 更轻、更隐身的桌面小窗浏览器
+  摸鱼迷你窗 · Windows 透明隐身小窗浏览器 + Android 原生阅读器
 </p>
 
 <p align="center">
@@ -19,6 +19,9 @@
   <img alt="Vue" src="https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white" />
   <img alt="Windows" src="https://img.shields.io/badge/Platform-Windows%2011-0078d4?logo=windows&logoColor=white" />
+  <img alt="Android" src="https://img.shields.io/badge/Platform-Android%208%2B-3ddc84?logo=android&logoColor=white" />
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.0-7f52ff?logo=kotlin&logoColor=white" />
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-1.7-4285f4?logo=jetpackcompose&logoColor=white" />
 </p>
 
 <p align="center">
@@ -33,7 +36,7 @@ moyu-mini 是 Windows 11 上的透明隐身小窗浏览器。它把网页、B �
 
 窗口由单个宿主页面承载界面：网页标签和阅读器运行在宿主内的 `<webview>` 中，设置与教程是宿主里的覆盖层；程序常驻系统托盘，不占任务栏。隐身不是把窗口 `hide()`，而是把整窗透明度归零并开启鼠标穿透，因此没有系统窗口的显示/消失动画，也不会打断正在播放的网页媒体（触发隐身时会先暂停）。
 
-除了浏览网页，它还内置 TXT/MD/LOG/EPUB 阅读器，并支持把番茄小说一键下载到本地离线阅读。v0.1.2 起支持耳机感知静音：没有连接耳机时默认静音，避免小窗突然外放；v0.1.3 起支持番茄离线下载与 EPUB 阅读；v0.1.4 起修复窗口尺寸记忆与启动恢复，并加入标签栏/工具栏平滑滚动和阅读切章动画；v0.1.5 起修复首次切换标签与托盘唤回时的闪烁；v0.1.6 起加入首次启动使用教程，主题默认浅色并支持跟随系统；v0.1.7 起加入检查更新，优先 GitHub Releases、COS 兜底；v0.1.8 起改为单合成面架构（`<webview>` 标签、设置/教程覆盖层），修复启动、设置、教程与本地小说加载时的闪屏，并移除标签栏加载小圆点；v0.1.9 起加入阅读器沉浸模式：从浏览器工具栏进入，隐藏顶部标签栏和浏览器工具栏，正文上移填满，支持 Esc 或左下角按钮退出；v0.2.0 起支持 Windows 与 Android 阅读进度同步，并新增 Android 原生阅读器（书城下载、在线字体、文件关联打开与音量键翻页）。
+除了浏览网页，它还内置 TXT/MD/LOG/EPUB 阅读器，并支持把番茄小说一键下载到本地离线阅读。仓库同时包含一个独立度很高的 Android 原生阅读器 `android/`：可单独安装使用，支持本地阅读、番茄书城下载、在线字体库、文件关联打开和跨设备进度同步，详见下方「Android 原生阅读器」。v0.1.2 起支持耳机感知静音：没有连接耳机时默认静音，避免小窗突然外放；v0.1.3 起支持番茄离线下载与 EPUB 阅读；v0.1.4 起修复窗口尺寸记忆与启动恢复，并加入标签栏/工具栏平滑滚动和阅读切章动画；v0.1.5 起修复首次切换标签与托盘唤回时的闪烁；v0.1.6 起加入首次启动使用教程，主题默认浅色并支持跟随系统；v0.1.7 起加入检查更新，优先 GitHub Releases、COS 兜底；v0.1.8 起改为单合成面架构（`<webview>` 标签、设置/教程覆盖层），修复启动、设置、教程与本地小说加载时的闪屏，并移除标签栏加载小圆点；v0.1.9 起加入阅读器沉浸模式：从浏览器工具栏进入，隐藏顶部标签栏和浏览器工具栏，正文上移填满，支持 Esc 或左下角按钮退出；v0.2.0 起支持 Windows 与 Android 阅读进度同步，并新增 Android 原生阅读器（书城下载、在线字体、文件关联打开与音量键翻页）。
 
 ## 功能
 
@@ -68,22 +71,63 @@ moyu-mini 是 Windows 11 上的透明隐身小窗浏览器。它把网页、B �
 
 | 平台 | 要求 | 安装包 |
 | --- | --- | --- |
-| Windows | Windows 11，x64 | NSIS 安装包、免安装单文件 |
+| Windows | Windows 11，x64 | NSIS 安装包、免安装单文件（桌面端 v0.2.0） |
+| Android | Android 8.0+（API 26+） | 签名 APK（Android 阅读器 v0.3.0，版本号独立） |
 
-项目目前只针对 Windows 11 开发和测试；其他平台没有验证过。
+## Android 原生阅读器
 
-## Android 阅读器与进度同步
+`android/` 是一个可以单独拎出来使用的原生 Android 阅读器项目（Kotlin + Jetpack Compose，包名 `com.kazamakaede.moyureader`），无广告、无统计 SDK，书籍、进度、封面和字体缓存全部保存在本机。
 
-`android/` 是 Kotlin + Jetpack Compose 的 Android 原生阅读器（包名 `com.kazamakaede.moyureader`），支持导入 TXT/MD/LOG/EPUB、章节切换、字号/行距/主题和沉浸阅读；不包含广告或统计 SDK。
+### 阅读体验
 
-阅读进度以文件字节的 SHA-256（`bookId`）跨设备匹配。Windows 端在设置 → 阅读同步里生成同步码，Android 端在设置里填入同一个同步码；默认服务地址为 `https://moyu.liaoym.cloud`，nginx 将 `/api/` 反向代理到 `sync-service/`。服务端使用 Spring Boot 3 + SQLite，只保存阅读进度元数据，不保存书籍文件。
+- 左右翻页的分页阅读器：点按屏幕左右 1/3 翻页、点按中间显隐工具栏；支持音量键翻页——**音量下 = 下一页，音量上 = 上一页**，阅读器内不会改动系统音量。
+- 每页顶部显示当前章节标题，章节首页展示「第 N 章 · 共 M 章」和章节大标题；适配挖孔/刘海屏顶部安全区，工具栏覆盖在正文上方，不为工具栏留空白。
+- 字号 12–32、行距 1.4–2.0、浅色 / 深色 / 跟随系统主题；系统开启「减少动画」时自动关闭弹簧动效。
+- 本地导入 TXT / MD / LOG / EPUB 并自动分章；EPUB 解析会跳过导航目录和简介等附加页，只保留正文章节。
+
+### 书城
+
+- 番茄男频 / 女频的阅读榜与新书榜，以及书名 / 作者搜索；查看详情并直接下载 EPUB，下载完成自动加入书架。
+- 榜单和封面按 30 分钟缓存，进入 App 后后台静默预加载；刷新只拉榜单 ID 做 diff，只为新上榜书籍补详情；封面按书籍 ID 稳定缓存。
+- 连载书更新提醒：启动时静默检查已下载的未完结书籍，有新章节时书架封面显示「更新」角标；点开可查看本地/最新章节数并一键更新，更新会重新下载整本 EPUB、替换本地文件并按章节标题迁移阅读进度，不产生重复书。
+- 书城依赖服务器上部署的 Tomato-Novel-Downloader Web 服务（默认 `https://moyu.liaoym.cloud/tomato/`，需要在书城设置里填写访问密码）。
+
+### 字体
+
+- 内置系统宋体 / 黑体，并接入在线开源字体库（`https://moyu.liaoym.cloud/fonts/`）：霞鹜文楷、朱雀仿宋、思源黑体、悠哉字体、得意黑，均为 SIL OFL 1.1 字体。
+- 字体列表和极小的预览子集按需拉取，字体本体按需下载并缓存到本机，离线可用；选中后同时用于正文、章节标题和设置预览，并自动重新分页。
+- 支持导入本地 TTF / OTF / TTC 字体，可删除；删除当前选中字体会回退系统宋体。后续新增字体只需在服务器 `/var/www/moyu/fonts/` 放文件和更新 `index.json`，App 无需发版。
+
+### 文件关联与界面
+
+- 注册为 TXT / EPUB 的「用其他应用打开」目标：从微信、文件管理器等选择摸鱼阅读后，文件会复制到 App 私有目录并直接进入阅读器；同一文件再次打开不重复导入且保留进度。
+- 底部悬浮玻璃 Tab 栏切换书架 / 书城；支持系统返回手势、深色状态栏图标和透明导航栏（小白条沉浸）。
+
+### 进度同步
+
+- 与 Windows 桌面端共用同一协议：以文件字节的 SHA-256 作为 `bookId`，按章节标题 + 章节下标匹配位置，按 `updatedAt`（相同按 `deviceId`）做 LWW 合并。
+- Windows 端在 设置 → 阅读同步 生成同步码，Android 端在 设置 里填入同一个同步码；默认服务地址 `https://moyu.liaoym.cloud`。只同步阅读进度元数据，不同步书籍文件、封面和排版。
+
+### 安装与构建
+
+- 从 [官网下载区](https://moyu.liaoym.cloud/#download) 或 GitHub Releases 下载 `MOYU-Reader-<版本>.apk` 安装。
+- 源码构建：
 
 ```bash
 cd android
-./gradlew assembleDebug
+./gradlew.bat testDebugUnitTest      # 单元测试
+./gradlew.bat assembleRelease        # 签名 release APK -> app/build/outputs/apk/release/app-release.apk
 ```
 
-产物为 `android/app/build/outputs/apk/debug/app-debug.apk`。
+release 签名配置位于 `android/keystore.properties` 与 `android/signing/`（不入库，需自行提供）。主要目录：`data/`（TXT/EPUB 解析、SQLite 书库、同步客户端、书城/下载管理器、字体管理）、`ui/`（书架、书城、分页阅读器、设置与通用组件）。
+
+## 进度同步服务
+
+`sync-service/` 是 Windows 与 Android 共用的阅读进度同步服务：Spring Boot 3 + SQLite，`POST /api/v1/spaces` 生成同步码，`GET/PUT /api/v1/progress` 增量拉取与 LWW 推送。线上地址 `https://moyu.liaoym.cloud`，nginx 将 `/api/` 反向代理到服务器 `127.0.0.1:18787`（systemd `moyu-sync.service`，数据库 `/var/lib/moyu-sync/sync.db`）。服务端只保存阅读进度元数据，不保存书籍文件。
+
+```bash
+cd sync-service && mvn -q -DskipTests package
+```
 
 ## 开发
 
@@ -109,6 +153,9 @@ npm run build       # 构建到 out/
 npm run dist        # 打包 NSIS 安装包 + 免安装单文件到 dist/
 npm run dist:dir    # 只生成免安装目录（调试打包结果用）
 npm run release:cos # 上传安装包到 COS 并回写官网下载信息（需 .env）
+cd android && ./gradlew.bat testDebugUnitTest   # Android 单元测试
+cd android && ./gradlew.bat assembleRelease     # Android 签名 release APK
+cd sync-service && mvn -q -DskipTests package   # 构建同步服务 jar
 ```
 
 首次打包会下载 Electron 与 NSIS 组件。国内网络：
@@ -167,11 +214,12 @@ EPUB 解析使用 `jszip`、`linkedom` 和 `sanitize-html`；它们在 `electron
 - **M4 打包（已完成）**：NSIS 安装包与免安装单文件。
 - **M1 体验完善（待做）**：标签拖拽排序、快捷键、隐身延迟可调、站点 UA 覆盖。
 - **M3 MC 独立小窗（待做）**：枚举外部窗口、置顶与缩放（koffi + user32）。
+- **Android 阅读器 0.3.0（已完成）**：原生分页阅读、番茄书城下载与更新、在线字体库、文件关联打开、音量键翻页与跨设备进度同步，随 v0.2.0 发布。
 
 ## 已知限制
 
-- 仅支持 Windows 11 x64。
-- 番茄小说、B 站等站点的页面结构和风控会变化，相关适配可能需要随站点更新。
+- Windows 端仅支持 Windows 11 x64；Android 端要求 Android 8.0+。
+- 番茄小说、B 站等站点的页面结构和风控会变化，相关适配可能需要随站点更新；Android 书城依赖自建下载服务，字体库依赖 `moyu.liaoym.cloud`。
 - 番茄离线下载只支持公开可读内容，VIP/登录书无法下载；需要单独准备 Tomato-Novel-Downloader 的 Windows 可执行文件。
 - 免安装版不支持自动更新，需要手动下载新版本。
 - EPUB 首版只渲染正文和基本排版，不显示封面与插图。
