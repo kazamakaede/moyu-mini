@@ -207,7 +207,20 @@ if (!gotLock) {
       () => broadcast(),
       () => getConfig().autoUpdate
     )
-    syncService = new SyncService(() => broadcast())
+    syncService = new SyncService(
+      () => broadcast(),
+      (bookId, record) => tabs.notifyReaderProgress(bookId, record)
+    )
+    let lastWakeSyncAt = 0
+    const syncOnWake = (): void => {
+      if (!getConfig().syncCode) return
+      const now = Date.now()
+      if (now - lastWakeSyncAt < 3000) return
+      lastWakeSyncAt = now
+      void syncService.syncNow()
+    }
+    win.on('focus', syncOnWake)
+    win.on('show', syncOnWake)
     // 标签必须等窗口尺寸应用完再初始化：SetWindowPos 与 WebContentsView 的
     // 创建/加载同时发生会触发 Chromium 偶发原生崩溃。
     void ready.then(async () => {

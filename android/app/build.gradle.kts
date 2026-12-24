@@ -22,8 +22,8 @@ android {
     applicationId = "com.kazamakaede.moyureader"
     minSdk = 26
     targetSdk = 35
-    versionCode = 4
-    versionName = "0.3.0"
+    versionCode = 28
+    versionName = "0.4.12"
     manifestPlaceholders["usesCleartextTraffic"] = "false"
   }
 
@@ -77,4 +77,5 @@ dependencies {
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
   testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20240303")
 }

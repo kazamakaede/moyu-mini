@@ -18,6 +18,12 @@ const api: ReaderApi = {
     ipcRenderer.on(IPC.readerDataChanged, handler)
     return () => ipcRenderer.removeListener(IPC.readerDataChanged, handler)
   },
+  onProgressChanged: (callback: (bookId: string, progress: ReaderProgress) => void) => {
+    const handler = (_event: IpcRendererEvent, bookId: string, progress: ReaderProgress): void =>
+      callback(bookId, progress)
+    ipcRenderer.on(IPC.readerProgressChanged, handler)
+    return () => ipcRenderer.removeListener(IPC.readerProgressChanged, handler)
+  },
   onImmersiveChanged: (callback) => {
     const handler = (_event: IpcRendererEvent, immersive: boolean): void => callback(immersive)
     ipcRenderer.on(IPC.readerImmersiveChanged, handler)

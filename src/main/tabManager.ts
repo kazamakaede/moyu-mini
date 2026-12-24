@@ -5,7 +5,9 @@ import { pathToFileURL } from 'node:url'
 import type {
   ActiveTabRef,
   ReaderData,
+  ReaderProgress,
   ReaderTabRef,
+  ReadingProgressRecord,
   TabInfo,
   TabKind,
   Theme
@@ -364,6 +366,26 @@ export class TabManager {
     const record = this.tabs.find((tab) => tab.id === tabId)
     if (!record || record.kind !== 'reader') return null
     return this.readerData.get(record.id) ?? null
+  }
+
+  isReaderTab(id: number): boolean {
+    return this.tabs.some((tab) => tab.id === id && tab.kind === 'reader')
+  }
+
+  notifyReaderProgress(bookId: string, record: ReadingProgressRecord): void {
+    const progress: ReaderProgress = {
+      chapter: record.chapter,
+      ratio: record.ratio,
+      chapterTitle: record.chapterTitle,
+      totalChapters: record.totalChapters,
+      title: record.title
+    }
+    for (const tab of this.tabs) {
+      if (tab.kind !== 'reader') continue
+      const data = this.readerData.get(tab.id)
+      if (!data || data.bookId !== bookId) continue
+      this.tabContents(tab)?.send(IPC.readerProgressChanged, bookId, progress)
+    }
   }
 
   /** 占位阅读标签解析完成后更新数据并通知页面；标签不存在时返回 false。 */

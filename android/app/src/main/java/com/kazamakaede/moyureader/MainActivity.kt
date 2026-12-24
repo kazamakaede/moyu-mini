@@ -24,20 +24,29 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,11 +57,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.kazamakaede.moyureader.data.AppUpdateInfo
 import com.kazamakaede.moyureader.data.ReaderRepository
+import com.kazamakaede.moyureader.data.formatUpdateSize
 import com.kazamakaede.moyureader.ui.LibraryScreen
 import com.kazamakaede.moyureader.ui.LocalMotionEnabled
 import com.kazamakaede.moyureader.ui.LocalMoyuPalette
@@ -61,10 +73,14 @@ import com.kazamakaede.moyureader.ui.ReaderScreen
 import com.kazamakaede.moyureader.ui.SettingsScreen
 import com.kazamakaede.moyureader.ui.StoreScreen
 import com.kazamakaede.moyureader.ui.components.FloatingToast
+import com.kazamakaede.moyureader.ui.components.MoyuPrimaryButton
+import com.kazamakaede.moyureader.ui.components.MoyuSecondaryButton
+import com.kazamakaede.moyureader.ui.components.MoyuSheet
 import com.kazamakaede.moyureader.ui.components.MoyuSpinner
 import com.kazamakaede.moyureader.ui.components.MoyuTabBar
 import com.kazamakaede.moyureader.ui.components.MoyuTabBarBottomPadding
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -156,12 +172,30 @@ private fun MoyuAppContent(
   var externalImporting by remember { mutableStateOf(false) }
   var externalNotice by remember { mutableStateOf<String?>(null) }
   var externalNoticeError by remember { mutableStateOf(false) }
+  val updateState by repository.updater.state.collectAsState()
+  val updatePrompt by repository.updater.prompt.collectAsState()
+  var lastUpdatePrompt by remember { mutableStateOf<AppUpdateInfo?>(null) }
   val motion = LocalMotionEnabled.current
   val readerVisible = screen == "reader" && currentBookId != null
 
   SideEffect { onReaderActiveChange(readerVisible) }
   DisposableEffect(Unit) {
     onDispose { onReaderActiveChange(false) }
+  }
+
+  LaunchedEffect(Unit) {
+    delay(1500)
+    repository.updater.checkForUpdate(manual = false)
+  }
+
+  LaunchedEffect(updatePrompt) {
+    if (updatePrompt != null) lastUpdatePrompt = updatePrompt
+  }
+
+  LaunchedEffect(updatePrompt, screen) {
+    if (updatePrompt != null && (screen == "settings" || screen == "reader")) {
+      repository.updater.dismissPrompt()
+    }
   }
 
   LaunchedEffect(Unit) {
@@ -348,5 +382,91 @@ private fun MoyuAppContent(
         .navigationBarsPadding()
         .padding(bottom = MoyuTabBarBottomPadding)
     )
+
+    val showUpdatePrompt = updatePrompt != null &&
+      (screen == "library" || screen == "store") &&
+      !storeOverlayVisible &&
+      !libraryOverlayVisible
+    MoyuSheet(
+      visible = showUpdatePrompt,
+      onDismiss = { repository.updater.dismissPrompt() }
+    ) {
+      val info = lastUpdatePrompt
+      if (info != null) {
+        Column(Modifier.fillMaxWidth()) {
+          Text(
+            "发现新版本",
+            style = MaterialTheme.typography.labelLarge,
+            color = palette.secondaryLabel
+          )
+          Spacer(Modifier.height(6.dp))
+          Text(
+            "v${info.versionName}",
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.label
+          )
+          Spacer(Modifier.height(6.dp))
+          Text(
+            "当前版本 v${updateState.currentVersionName} · 安装包 ${formatUpdateSize(info.size)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.secondaryLabel
+          )
+          if (info.notes.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+              "更新内容",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.secondaryLabel,
+              fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            Column(
+              Modifier
+                .fillMaxWidth()
+                .heightIn(max = 160.dp)
+                .verticalScroll(rememberScrollState())
+            ) {
+              info.notes.forEachIndexed { index, note ->
+                if (index > 0) Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                  Box(
+                    Modifier
+                      .padding(top = 6.dp)
+                      .size(4.dp)
+                      .clip(CircleShape)
+                      .background(palette.tertiaryLabel)
+                  )
+                  Spacer(Modifier.width(8.dp))
+                  Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.label
+                  )
+                }
+              }
+            }
+          }
+          Spacer(Modifier.height(18.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MoyuSecondaryButton(
+              text = "稍后",
+              onClick = { repository.updater.dismissPrompt() },
+              modifier = Modifier.weight(1f)
+            )
+            MoyuPrimaryButton(
+              text = "立即更新",
+              onClick = {
+                repository.updater.dismissPrompt()
+                storeOverlayVisible = false
+                libraryOverlayVisible = false
+                screen = "settings"
+                repository.updater.downloadUpdate()
+              },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+      }
+    }
   }
 }

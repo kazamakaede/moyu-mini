@@ -31,12 +31,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -48,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,8 +62,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +83,7 @@ import com.kazamakaede.moyureader.ui.components.BookCover
 import com.kazamakaede.moyureader.ui.components.FloatingToast
 import com.kazamakaede.moyureader.ui.components.MoyuCard
 import com.kazamakaede.moyureader.ui.components.MoyuCircleButton
+import com.kazamakaede.moyureader.ui.components.MoyuFrostedHeader
 import com.kazamakaede.moyureader.ui.components.MoyuIcons
 import com.kazamakaede.moyureader.ui.components.MoyuPrimaryButton
 import com.kazamakaede.moyureader.ui.components.MoyuSecondaryButton
@@ -87,6 +91,7 @@ import com.kazamakaede.moyureader.ui.components.MoyuSheet
 import com.kazamakaede.moyureader.ui.components.MoyuSpinner
 import com.kazamakaede.moyureader.ui.components.MoyuTabBarBottomPadding
 import com.kazamakaede.moyureader.ui.components.ThinProgressBar
+import com.kazamakaede.moyureader.ui.components.moyuFrostedSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -103,6 +108,7 @@ fun LibraryScreen(
   val motion = LocalMotionEnabled.current
   val books by repo.books.collectAsState()
   val storeLinks by repo.storeLinks.collectAsState()
+  val updateState by repo.updater.state.collectAsState()
   val downloadState by repo.storeDownloadManager.state.collectAsState()
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -194,57 +200,38 @@ fun LibraryScreen(
     repo.syncOnLaunch()
   }
   val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val density = LocalDensity.current
+  val gridState = rememberLazyGridState()
+  val backdropSource = rememberGraphicsLayer()
+  val backdropBlur = rememberGraphicsLayer()
+  var headerHeightPx by remember { mutableIntStateOf(0) }
+  val headerHeight = with(density) { headerHeightPx.toDp() }
 
   Box(
     Modifier
       .fillMaxSize()
       .background(palette.background)
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-    ) {
-      Box(
-        Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 20.dp)
-          .padding(top = 16.dp, bottom = 14.dp)
-      ) {
-        LibraryHeader(
-          bookCount = books.size,
-          importing = importing,
-          onImport = { launchImport() },
-          onSettings = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onOpenSettings()
-          }
-        )
-      }
-      Box(
-        Modifier
-          .fillMaxWidth()
-          .height(1.dp)
-          .background(palette.hairline)
-      )
-      Box(
+    CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+      LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 92.dp),
+        state = gridState,
         modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
+          .fillMaxSize()
+          .moyuFrostedSource(backdropSource, palette.background) {
+            gridState.firstVisibleItemIndex
+            gridState.firstVisibleItemScrollOffset
+            headerHeightPx
+          },
+        contentPadding = PaddingValues(
+          start = 20.dp,
+          end = 20.dp,
+          top = headerHeight + 12.dp,
+          bottom = MoyuTabBarBottomPadding + navBottom
+        ),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
       ) {
-        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-          LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 92.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-              start = 20.dp,
-              end = 20.dp,
-              top = 12.dp,
-              bottom = MoyuTabBarBottomPadding + navBottom
-            ),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-          ) {
       if (books.isNotEmpty()) {
         item(span = { GridItemSpan(maxLineSpan) }) {
           ContinueReadingCard(
@@ -293,7 +280,41 @@ fun LibraryScreen(
       }
           }
         }
+
+    MoyuFrostedHeader(
+      sourceLayer = backdropSource,
+      blurLayer = backdropBlur,
+      onHeightChanged = { headerHeightPx = it },
+      invalidate = {
+        gridState.firstVisibleItemIndex
+        gridState.firstVisibleItemScrollOffset
+      },
+      modifier = Modifier.align(Alignment.TopCenter)
+    ) {
+      Box(
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp)
+          .padding(top = 16.dp, bottom = 14.dp)
+      ) {
+        LibraryHeader(
+          bookCount = books.size,
+          importing = importing,
+          hasUpdate = updateState.info != null,
+          onImport = { launchImport() },
+          onSettings = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onOpenSettings()
+          }
+        )
       }
+      Box(
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(palette.hairline.copy(alpha = 0.7f))
+      )
     }
 
     AnimatedVisibility(
@@ -381,6 +402,7 @@ fun LibraryScreen(
 private fun LibraryHeader(
   bookCount: Int,
   importing: Boolean,
+  hasUpdate: Boolean,
   onImport: () -> Unit,
   onSettings: () -> Unit
 ) {
@@ -409,11 +431,24 @@ private fun LibraryHeader(
         onClick = onImport,
         enabled = !importing
       )
-      MoyuCircleButton(
-        icon = MoyuIcons.Sliders,
-        contentDescription = "设置",
-        onClick = onSettings
-      )
+      Box {
+        MoyuCircleButton(
+          icon = MoyuIcons.Sliders,
+          contentDescription = "设置",
+          onClick = onSettings
+        )
+        if (hasUpdate) {
+          Box(
+            Modifier
+              .align(Alignment.TopEnd)
+              .padding(top = 3.dp, end = 3.dp)
+              .size(10.dp)
+              .clip(CircleShape)
+              .background(palette.error)
+              .border(1.5.dp, palette.background, CircleShape)
+          )
+        }
+      }
     }
   }
 }

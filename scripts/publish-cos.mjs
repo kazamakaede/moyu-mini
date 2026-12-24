@@ -48,6 +48,7 @@ for (const artifact of artifacts) {
   artifact.size = info.size
 }
 
+let androidArtifact = null
 try {
   const gradle = await readFile(join(root, 'android', 'app', 'build.gradle.kts'), 'utf8')
   const androidVersion = /versionName\s*=\s*"([^"]+)"/.exec(gradle)?.[1]
@@ -56,17 +57,25 @@ try {
     const androidPath = join(root, 'android', 'dist', androidName)
     const androidInfo = await stat(androidPath).catch(() => null)
     if (androidInfo?.isFile() && androidInfo.size > 0) {
-      artifacts.push({ id: 'android', name: androidName, path: androidPath, size: androidInfo.size })
+      androidArtifact = {
+        id: 'android',
+        name: androidName,
+        version: androidVersion,
+        path: androidPath,
+        size: androidInfo.size
+      }
     }
   }
 } catch {
   // Android 工程不存在时忽略
 }
 
-for (const artifact of artifacts) {
-  const mb = artifact.size / 1024 / 1024
-  artifact.sizeLabel = `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`
+const sizeLabelOf = (size) => {
+  const mb = size / 1024 / 1024
+  return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`
 }
+for (const artifact of artifacts) artifact.sizeLabel = sizeLabelOf(artifact.size)
+if (androidArtifact) androidArtifact.sizeLabel = sizeLabelOf(androidArtifact.size)
 
 async function sha256(path) {
   const hash = createHash('sha256')
@@ -78,6 +87,12 @@ console.log(`MOYU-MINI v${version}`)
 for (const artifact of artifacts) {
   artifact.sha256 = await sha256(artifact.path)
   console.log(`  ${artifact.id.padEnd(8)} ${artifact.sizeLabel.padStart(8)}  ${artifact.sha256}`)
+}
+if (androidArtifact) {
+  androidArtifact.sha256 = await sha256(androidArtifact.path)
+  console.log(
+    `  ${androidArtifact.id.padEnd(8)} ${androidArtifact.sizeLabel.padStart(8)}  ${androidArtifact.sha256}`
+  )
 }
 
 const cos = new COS({ SecretId: COS_SECRET_ID, SecretKey: COS_SECRET_KEY })
@@ -186,23 +201,37 @@ let html = await readFile(siteHtml, 'utf8')
 html = html.replace(/\?v=\d+\.\d+\.\d+/g, `?v=${version}`)
 html = html.replace(/(<span\b[^>]*data-version[^>]*>)[^<]*(<\/span>)/g, `$1v${version}$2`)
 
-for (const artifact of artifacts) {
-  const url = urlFor(artifact)
-  html = html.replace(
-    new RegExp(`<a\\b[^>]*data-download="${artifact.id}"[^>]*>`, 'g'),
+function applySiteArtifact(htmlText, id, url, sizeLabel, sha) {
+  let next = htmlText.replace(
+    new RegExp(`<a\\b[^>]*data-download="${id}"[^>]*>`, 'g'),
     (tag) => tag.replace(/href="[^"]*"/, `href="${url}"`)
   )
-  html = html.replace(
-    new RegExp(`(<span\\b[^>]*data-size="${artifact.id}"[^>]*>)[^<]*(</span>)`, 'g'),
-    `$1${artifact.sizeLabel}$2`
+  next = next.replace(
+    new RegExp(`(<span\\b[^>]*data-size="${id}"[^>]*>)[^<]*(</span>)`, 'g'),
+    `$1${sizeLabel}$2`
   )
-  html = html.replace(
-    new RegExp(`(<code\\b[^>]*data-sha="${artifact.id}"[^>]*>)[^<]*(</code>)`, 'g'),
-    `$1${artifact.sha256}$2`
+  next = next.replace(
+    new RegExp(`(<code\\b[^>]*data-sha="${id}"[^>]*>)[^<]*(</code>)`, 'g'),
+    `$1${sha}$2`
   )
-  html = html.replace(
-    new RegExp(`<button\\b[^>]*data-copy-sha="${artifact.id}"[^>]*>`, 'g'),
-    (tag) => tag.replace(/data-copy="[^"]*"/, `data-copy="${artifact.sha256}"`)
+  next = next.replace(
+    new RegExp(`<button\\b[^>]*data-copy-sha="${id}"[^>]*>`, 'g'),
+    (tag) => tag.replace(/data-copy="[^"]*"/, `data-copy="${sha}"`)
+  )
+  return next
+}
+
+for (const artifact of artifacts) {
+  html = applySiteArtifact(html, artifact.id, urlFor(artifact), artifact.sizeLabel, artifact.sha256)
+}
+if (androidArtifact) {
+  const androidUrl = 'https://moyu.liaoym.cloud/android/MOYU-Reader.apk'
+  html = applySiteArtifact(
+    html,
+    androidArtifact.id,
+    androidUrl,
+    androidArtifact.sizeLabel,
+    androidArtifact.sha256
   )
 }
 
@@ -210,6 +239,11 @@ await writeFile(siteHtml, html)
 console.log(`site/index.html 已更新到 v${version}`)
 console.log('下载地址：')
 for (const artifact of artifacts) console.log(`  ${urlFor(artifact)}`)
+if (androidArtifact) {
+  console.log('  https://moyu.liaoym.cloud/android/MOYU-Reader.apk')
+} else {
+  console.warn('  [Android] 未找到 Android APK，请先构建并放到 android/dist/')
+}
 console.log('更新清单：')
 console.log(
   `  https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com/${COS_PREFIX}/latest.yml`
