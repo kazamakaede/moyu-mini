@@ -1,5 +1,9 @@
 package com.kazamakaede.moyureader.ui.components
 
+import android.content.Context
+import android.os.Build
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -13,9 +17,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -39,6 +45,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kazamakaede.moyureader.ui.LocalMotionEnabled
 import com.kazamakaede.moyureader.ui.LocalMoyuPalette
@@ -50,14 +59,33 @@ fun MoyuSheet(
   visible: Boolean,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
+  animateSize: Boolean = true,
   content: @Composable ColumnScope.() -> Unit
 ) {
   val palette = LocalMoyuPalette.current
   val motion = LocalMotionEnabled.current
+  val context = LocalContext.current
+  val density = LocalDensity.current
+  val configuration = LocalConfiguration.current
   val currentOnDismiss by rememberUpdatedState(onDismiss)
   val scope = rememberCoroutineScope()
   var rendered by remember { mutableStateOf(visible) }
   var heightPx by remember { mutableIntStateOf(0) }
+  var rootHeightPx by remember { mutableIntStateOf(0) }
+  val fullHeightPx = remember(
+    configuration.orientation,
+    configuration.screenWidthDp,
+    configuration.screenHeightDp
+  ) {
+    fullScreenHeightPx(context)
+  }
+  val imeBottomPx = WindowInsets.ime.getBottom(density)
+  val bottomInsetPx = if (fullHeightPx > 0) {
+    (rootHeightPx + imeBottomPx - fullHeightPx).coerceAtLeast(0)
+  } else {
+    imeBottomPx
+  }
+  val bottomInsetDp = with(density) { bottomInsetPx.toDp() }
   val progress = remember { Animatable(0f) }
   val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
@@ -93,7 +121,16 @@ fun MoyuSheet(
     if (visible) currentOnDismiss()
   }
 
-  Box(modifier = modifier.fillMaxSize()) {
+  Box(
+    modifier = modifier
+      .fillMaxSize()
+      .onSizeChanged { rootHeightPx = it.height }
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(bottom = bottomInsetDp)
+    ) {
     Box(
       Modifier
         .fillMaxSize()
@@ -124,9 +161,15 @@ fun MoyuSheet(
         .clip(shape)
         .background(palette.sheet)
         .border(1.dp, palette.glassBorder, shape)
-        .animateContentSize(
-          animationSpec = if (motion) spring(dampingRatio = 1f, stiffness = 420f) else snap(),
-          alignment = Alignment.TopStart
+        .then(
+          if (animateSize) {
+            Modifier.animateContentSize(
+              animationSpec = if (motion) spring(dampingRatio = 1f, stiffness = 420f) else snap(),
+              alignment = Alignment.TopStart
+            )
+          } else {
+            Modifier
+          }
         )
     ) {
       Column(
@@ -222,7 +265,21 @@ fun MoyuSheet(
       content()
       }
     }
+    }
   }
+}
+
+private fun fullScreenHeightPx(context: Context): Int {
+  val windowManager = context.getSystemService(WindowManager::class.java) ?: return 0
+  val realMetrics = DisplayMetrics()
+  @Suppress("DEPRECATION")
+  windowManager.defaultDisplay.getRealMetrics(realMetrics)
+  val maximumHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    windowManager.maximumWindowMetrics.bounds.height()
+  } else {
+    0
+  }
+  return maxOf(maximumHeight, realMetrics.heightPixels)
 }
 
 private fun projectVelocity(

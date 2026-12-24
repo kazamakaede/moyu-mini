@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,8 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -63,12 +65,14 @@ import com.kazamakaede.moyureader.data.formatUpdateSize
 import com.kazamakaede.moyureader.ui.components.FloatingToast
 import com.kazamakaede.moyureader.ui.components.MoyuCard
 import com.kazamakaede.moyureader.ui.components.MoyuCircleButton
+import com.kazamakaede.moyureader.ui.components.MoyuFrostedHeader
 import com.kazamakaede.moyureader.ui.components.MoyuIcons
 import com.kazamakaede.moyureader.ui.components.MoyuPrimaryButton
 import com.kazamakaede.moyureader.ui.components.MoyuSecondaryButton
 import com.kazamakaede.moyureader.ui.components.MoyuSpinner
 import com.kazamakaede.moyureader.ui.components.SegmentedControl
 import com.kazamakaede.moyureader.ui.components.ThinProgressBar
+import com.kazamakaede.moyureader.ui.components.moyuFrostedSource
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -130,6 +134,12 @@ fun SettingsScreen(
   }
 
   val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val density = LocalDensity.current
+  val scrollState = rememberScrollState()
+  val backdropSource = rememberGraphicsLayer()
+  val backdropBlur = rememberGraphicsLayer()
+  var headerHeightPx by remember { mutableIntStateOf(0) }
+  val headerHeight = with(density) { headerHeightPx.toDp() }
 
   BackHandler {
     onBack()
@@ -140,54 +150,22 @@ fun SettingsScreen(
       .fillMaxSize()
       .background(palette.background)
   ) {
-    Column(
+    Box(
       modifier = Modifier
         .fillMaxSize()
-        .statusBarsPadding()
-    ) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 20.dp)
-          .padding(top = 4.dp, bottom = 14.dp)
-      ) {
-        Row(Modifier.fillMaxWidth()) {
-          MoyuCircleButton(
-            icon = MoyuIcons.Back,
-            contentDescription = "返回",
-            onClick = onBack,
-            size = 42.dp
-          )
+        .moyuFrostedSource(backdropSource, palette.background) {
+          scrollState.value
+          headerHeightPx
         }
-        Spacer(Modifier.height(6.dp))
-        Text("设置", style = MaterialTheme.typography.displaySmall, color = palette.label)
-        Spacer(Modifier.height(4.dp))
-        Text(
-          "外观、同步与应用更新",
-          style = MaterialTheme.typography.bodySmall,
-          color = palette.secondaryLabel
-        )
-      }
-      Box(
-        Modifier
-          .fillMaxWidth()
-          .height(1.dp)
-          .background(palette.hairline)
-      )
-
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-      ) {
-        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-          Column(
-            modifier = Modifier
-              .fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .padding(horizontal = 20.dp)
-              .padding(top = 16.dp, bottom = navBottom + 24.dp)
-          ) {
+    ) {
+      CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = 20.dp)
+            .padding(top = headerHeight + 16.dp, bottom = navBottom + 24.dp)
+        ) {
             SectionLabel("外观")
       MoyuCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(8.dp)) {
@@ -457,7 +435,45 @@ fun SettingsScreen(
       )
           }
         }
+    }
+
+    MoyuFrostedHeader(
+      sourceLayer = backdropSource,
+      blurLayer = backdropBlur,
+      onHeightChanged = { headerHeightPx = it },
+      invalidate = { scrollState.value },
+      modifier = Modifier.align(Alignment.TopCenter)
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp)
+          .padding(top = 4.dp, bottom = 14.dp)
+      ) {
+        Row(Modifier.fillMaxWidth()) {
+          MoyuCircleButton(
+            icon = MoyuIcons.Back,
+            contentDescription = "返回",
+            onClick = onBack,
+            size = 42.dp
+          )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("设置", style = MaterialTheme.typography.displaySmall, color = palette.label)
+        Spacer(Modifier.height(4.dp))
+        Text(
+          "外观、同步与应用更新",
+          style = MaterialTheme.typography.bodySmall,
+          color = palette.secondaryLabel
+        )
       }
+      Box(
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(palette.hairline.copy(alpha = 0.7f))
+      )
     }
 
     FloatingToast(

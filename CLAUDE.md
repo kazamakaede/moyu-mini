@@ -11,7 +11,7 @@ npm run typecheck  # tsc（node）+ vue-tsc（web）双端类型检查
 npm run dist       # 打包 NSIS 安装包 + portable 单文件到 dist/
 npm run dist:dir   # 只出免安装目录（调试打包用）
 npm run release:cos # 上传安装包/更新清单到 COS 和 GitHub Release，并回写 site/index.html（需要 .env）
-npm run release:android # 只上传 Android APK 与自更新清单 android/latest.json 到 COS，不发 GitHub Release
+npm run release:android # 只通过 SSH 上传 Android APK 与自更新清单到服务器 moyu.liaoym.cloud，不发 GitHub Release
 cd sync-service && mvn -q -DskipTests package   # 构建进度同步服务 jar
 cd android && ./gradlew.bat assembleDebug      # 构建 Android debug APK（测试用 testDebugUnitTest）
 ```
@@ -27,7 +27,7 @@ cd android && ./gradlew.bat assembleDebug      # 构建 Android debug APK（测�
 - `src/renderer/` 三个入口页面（electron.vite.config.ts 注册）：`index.html` 宿主页面（chrome + `<webview>` 标签 + 设置/教程覆盖层）、`start.html` 空白起始页、`reader.html` TXT/EPUB 阅读器；设置和教程是宿主里的 Vue 组件，不再是独立入口。
 - `src/shared/` `ipc.ts` 频道常量、`types.ts` AppState/AppConfig/RendererApi 等、`constants.ts` 尺寸与范围常量。
 - `site/` 官网静态页（moyu.liaoym.cloud），纯 HTML/CSS/JS，部署在轻量服务器 `/var/www/moyu`；安装包存放在 COS 桶 `moyu-mini-1456579384` 的 `moyu-mini/<版本>/` 下，`npm run release:cos` 负责上传并回写下载链接、SHA256、大小和版本参数。
-- `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，最后上传改写路径后的 `latest.yml` 到 COS，并把原版 `latest.yml` 上传到 GitHub Release，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。`scripts/publish-android.mjs`（`npm run release:android`）独立发布 Android：读 `build.gradle.kts` 版本，上传 APK 到 COS `moyu-mini/android/<版本>/` 并最后覆盖 `moyu-mini/android/latest.json`（`Cache-Control: no-cache`），清单 `versionCode` 不高于线上时中止；`notes` 取自 `android/CHANGELOG.md` 当前版本段落（每条 `- ` 一行）；App 内自更新读取该清单，校验大小与 SHA-256 后调系统安装器。
+- `scripts/publish-cos.mjs` 发布脚本：读 `package.json` 版本，计算 SHA256，上传 `dist/` 产物到 COS，最后上传改写路径后的 `latest.yml` 到 COS，并把原版 `latest.yml` 上传到 GitHub Release，回写 `site/index.html`；COS 密钥从 `.env` 读取，`.env` 不入库。`scripts/publish-android.mjs`（`npm run release:android`）独立发布 Android：读 `build.gradle.kts` 版本，通过 SSH 上传 APK 到服务器 `/var/www/moyu/android/<版本>/MOYU-Reader-<版本>.apk` 并最后原子覆盖 `/var/www/moyu/android/latest.json`（线上 `versionCode` 不高于本地时中止）；`notes` 取自 `android/CHANGELOG.md` 当前版本段落（每条 `- ` 一行）；App 内自更新读取 `https://moyu.liaoym.cloud/android/latest.json`，校验大小与 SHA-256 后调系统安装器。官网 Android 下载链接使用服务器直链，GitHub Release 也应至少包含当前支持自更新的 APK。
 - `sync-service/` 阅读进度同步服务：Spring Boot 3 + SQLite，`POST /api/v1/spaces` 生成同步码，`GET/PUT /api/v1/progress` 增量拉取与 LWW 推送；线上域名为 `https://moyu.liaoym.cloud`（nginx `/api/` 反代到服务器 127.0.0.1:18787），systemd 单元 `moyu-sync.service`，数据库 `/var/lib/moyu-sync/sync.db`。
 - `android/` Android 原生阅读器：Kotlin + Jetpack Compose，包名 `com.kazamakaede.moyureader`；`data/` 下为 TXT/EPUB 解析与书指纹、SQLite 本地库、同步客户端、书城客户端与下载管理；`ui/` 下为书架、书城、阅读器和设置。底部 Tab 为书架/书城；书城通过服务器上的 Tomato-Novel-Downloader Web 服务（`https://moyu.liaoym.cloud/tomato/`，systemd `moyu-tomato.service`，密码在 `/etc/moyu-tomato.env`，App 书城设置中填写）搜索、下载 EPUB，并解析 `fanqienovel.com/rank` 榜单前 10 的 book_id 再用预览接口补全信息。测试用 `./gradlew.bat testDebugUnitTest`，产物 `app/build/outputs/apk/debug/app-debug.apk`。
 

@@ -200,4 +200,20 @@ object MoyuIcons {
       lineTo(19.8f, 19.8f)
     }
   }
+
+  val Speaker: ImageVector by lazy {
+    strokeIcon("Speaker") {
+      moveTo(4f, 9.5f)
+      lineTo(7.5f, 9.5f)
+      lineTo(12f, 5.5f)
+      lineTo(12f, 18.5f)
+      lineTo(7.5f, 14.5f)
+      lineTo(4f, 14.5f)
+      close()
+      moveTo(15f, 9f)
+      quadTo(17.2f, 12f, 15f, 15f)
+      moveTo(17.8f, 6.5f)
+      quadTo(21.5f, 12f, 17.8f, 17.5f)
+    }
+  }
 }

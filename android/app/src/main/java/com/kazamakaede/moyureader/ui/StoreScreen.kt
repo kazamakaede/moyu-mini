@@ -1,8 +1,15 @@
 package com.kazamakaede.moyureader.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalOverscrollConfiguration
@@ -26,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +57,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -92,6 +101,7 @@ import com.kazamakaede.moyureader.data.storeErrorMessage
 import com.kazamakaede.moyureader.ui.components.FloatingToast
 import com.kazamakaede.moyureader.ui.components.MoyuCard
 import com.kazamakaede.moyureader.ui.components.MoyuCircleButton
+import com.kazamakaede.moyureader.ui.components.MoyuFrostedHeader
 import com.kazamakaede.moyureader.ui.components.MoyuIcons
 import com.kazamakaede.moyureader.ui.components.MoyuPrimaryButton
 import com.kazamakaede.moyureader.ui.components.MoyuSecondaryButton
@@ -102,6 +112,7 @@ import com.kazamakaede.moyureader.ui.components.SegmentedControl
 import com.kazamakaede.moyureader.ui.components.ThinProgressBar
 import com.kazamakaede.moyureader.ui.components.coverPaletteFor
 import com.kazamakaede.moyureader.ui.components.glassSurface
+import com.kazamakaede.moyureader.ui.components.moyuFrostedSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -116,6 +127,17 @@ private data class RankEntry(
   val bookId: String,
   val detail: StoreBookDetail?
 )
+
+private data class StoreRankUiState(
+  val channel: Int,
+  val listType: Int,
+  val items: List<RankEntry>,
+  val loading: Boolean,
+  val error: String?
+)
+
+private fun storeRankTitle(channel: Int, listType: Int): String =
+  "番茄${if (channel == 1) "男频" else "女频"}${if (listType == 2) "阅读榜" else "新书榜"}"
 
 private data class StoreDetailTarget(
   val bookId: String,
@@ -160,6 +182,7 @@ fun StoreScreen(
   var rankError by remember { mutableStateOf<String?>(null) }
   var rankReload by remember { mutableIntStateOf(0) }
   var appliedRefresh by remember { mutableIntStateOf(0) }
+  var rankSlideDirection by remember { mutableIntStateOf(1) }
 
   var detailTarget by remember { mutableStateOf<StoreDetailTarget?>(null) }
   var lastDetailTarget by remember { mutableStateOf<StoreDetailTarget?>(null) }
@@ -169,8 +192,21 @@ fun StoreScreen(
 
   val overlayActive = detailTarget != null || showSettings
   val contentScrollState = rememberScrollState()
-  LaunchedEffect(submittedQuery, channel, listType, configured, rankReload) {
+  val motion = LocalMotionEnabled.current
+  val density = LocalDensity.current
+  val backdropSource = rememberGraphicsLayer()
+  val backdropBlur = rememberGraphicsLayer()
+  var headerHeightPx by remember { mutableIntStateOf(0) }
+  var rankScrollSignal by remember { mutableIntStateOf(0) }
+  val headerHeight = with(density) { headerHeightPx.toDp() }
+  LaunchedEffect(submittedQuery, configured) {
     contentScrollState.scrollTo(0)
+  }
+  LaunchedEffect(channel, listType) {
+    repeat(20) {
+      rankScrollSignal += 1
+      withFrameNanos { }
+    }
   }
   LaunchedEffect(overlayActive) {
     if (overlayActive) {
@@ -199,14 +235,38 @@ fun StoreScreen(
     searching = false
   }
 
+  fun cachedRankEntries(c: Int, lt: Int): List<RankEntry>? {
+    val cached = runCatching { repo.storeCache.readRank(c, lt) }.getOrNull() ?: return null
+    if (cached.items.isEmpty()) return null
+    return cached.items.mapIndexed { index, detail ->
+      RankEntry(index + 1, detail.bookId, detail)
+    }
+  }
+
   fun selectChannel(next: Int) {
+    if (next == channel) return
     if (submittedQuery != null) clearSearch()
+    val oldIndex = if (channel == 1) 0 else 1
+    val newIndex = if (next == 1) 0 else 1
+    rankSlideDirection = if (newIndex >= oldIndex) 1 else -1
+    val cached = cachedRankEntries(next, listType)
     channel = next
+    rankItems = cached.orEmpty()
+    rankLoading = cached == null
+    rankError = null
   }
 
   fun selectListType(next: Int) {
+    if (next == listType) return
     if (submittedQuery != null) clearSearch()
+    val oldIndex = if (listType == 2) 0 else 1
+    val newIndex = if (next == 2) 0 else 1
+    rankSlideDirection = if (newIndex >= oldIndex) 1 else -1
+    val cached = cachedRankEntries(channel, next)
     listType = next
+    rankItems = cached.orEmpty()
+    rankLoading = cached == null
+    rankError = null
   }
 
   fun submitSearch() {
@@ -345,20 +405,173 @@ fun StoreScreen(
       .fillMaxSize()
       .background(palette.background)
   ) {
-    Column(
+    Box(
       modifier = Modifier
         .fillMaxSize()
-        .statusBarsPadding()
+        .moyuFrostedSource(backdropSource, palette.background) {
+          contentScrollState.value
+          rankScrollSignal
+          headerHeightPx
+        }
+    ) {
+      if (configured && submittedQuery == null) {
+        AnimatedContent(
+          targetState = StoreRankUiState(channel, listType, rankItems, rankLoading, rankError),
+          modifier = Modifier.fillMaxSize(),
+          contentKey = { it.channel to it.listType },
+          transitionSpec = {
+            val sizeTransform = SizeTransform(clip = false)
+            if (!motion) {
+              (fadeIn(tween(120)) togetherWith fadeOut(tween(100))).using(sizeTransform)
+            } else {
+              val dir = rankSlideDirection
+              (slideInHorizontally(tween(260)) { width -> dir * width } togetherWith
+                slideOutHorizontally(tween(260)) { width -> -dir * width }).using(sizeTransform)
+            }
+          },
+          label = "storeRankContent"
+        ) { state ->
+          val tabScrollState = rememberScrollState()
+          LaunchedEffect(tabScrollState) {
+            snapshotFlow { tabScrollState.value }.collect { rankScrollSignal += 1 }
+          }
+          Column(
+            modifier = Modifier
+              .fillMaxSize()
+              .verticalScroll(tabScrollState)
+              .padding(horizontal = 20.dp)
+              .padding(
+                top = headerHeight + 12.dp,
+                bottom = MoyuTabBarBottomPadding + navBottom
+              )
+          ) {
+            when {
+              state.loading && state.items.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (rank in 1..10) {
+                  StoreRankRow(
+                    entry = RankEntry(rank, "placeholder-$rank", null),
+                    client = repo.storeClient,
+                    loadingMore = true,
+                    onClick = {}
+                  )
+                }
+              }
+              state.error != null && state.items.isEmpty() -> StoreErrorCard(
+                state.error ?: "",
+                onRetry = { rankReload += 1 }
+              )
+              state.items.isEmpty() -> StoreHintCard("暂无榜单数据", "点击刷新重试。")
+              else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.items.forEach { entry ->
+                  StoreRankRow(
+                    entry = entry,
+                    client = repo.storeClient,
+                    loadingMore = state.loading,
+                    onClick = {
+                      val detail = entry.detail
+                      openDetail(
+                        StoreDetailTarget(
+                          bookId = entry.bookId,
+                          title = detail?.title.orEmpty(),
+                          author = detail?.author.orEmpty(),
+                          coverUrl = detail?.coverUrl.orEmpty(),
+                          initialDetail = detail
+                        )
+                      )
+                    }
+                  )
+                }
+              }
+            }
+          }
+        }
+      } else {
+        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+          Column(
+            modifier = Modifier
+              .fillMaxSize()
+              .verticalScroll(contentScrollState)
+              .padding(horizontal = 20.dp)
+              .padding(
+                top = headerHeight + 12.dp,
+                bottom = MoyuTabBarBottomPadding + navBottom
+              )
+          ) {
+            if (!configured) {
+              StoreSetupCard(onOpenSettings = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showSettings = true
+              })
+            } else {
+              val results = searchResults.orEmpty()
+              when {
+                searching -> StoreLoadingRow("正在搜索…")
+                searchError != null -> StoreErrorCard(searchError ?: "", onRetry = { submitSearch() })
+                results.isEmpty() -> StoreHintCard("没有找到相关书籍", "换个关键词试试，支持书名和作者。")
+                else -> {
+                  Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom
+                  ) {
+                    Text(
+                      "搜索结果",
+                      style = MaterialTheme.typography.titleLarge,
+                      color = palette.label,
+                      modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                      "${results.size} 本",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = palette.secondaryLabel
+                    )
+                  }
+                  Spacer(Modifier.height(10.dp))
+                  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    results.forEach { item ->
+                      StoreSearchRow(
+                        item = item,
+                        client = repo.storeClient,
+                        onClick = {
+                          openDetail(
+                            StoreDetailTarget(
+                              bookId = item.bookId,
+                              title = item.title,
+                              author = item.author,
+                              coverUrl = item.coverUrl
+                            )
+                          )
+                        }
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    val rankTitle = storeRankTitle(channel, listType)
+    MoyuFrostedHeader(
+      sourceLayer = backdropSource,
+      blurLayer = backdropBlur,
+      onHeightChanged = { headerHeightPx = it },
+      invalidate = {
+        contentScrollState.value
+        rankScrollSignal
+        headerHeightPx
+      },
+      modifier = Modifier.align(Alignment.TopCenter)
     ) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
           .padding(horizontal = 20.dp)
+          .padding(top = 16.dp, bottom = 12.dp)
       ) {
         Row(
-          Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp),
+          Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.Bottom
         ) {
           Column(Modifier.weight(1f)) {
@@ -413,83 +626,30 @@ fun StoreScreen(
             )
           }
         }
-      }
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-      ) {
-        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-          Column(
-            modifier = Modifier
-              .fillMaxSize()
-              .verticalScroll(contentScrollState)
-              .padding(horizontal = 20.dp)
-              .padding(
-                top = if (configured) 16.dp else 14.dp,
-                bottom = MoyuTabBarBottomPadding + navBottom
-              )
-          ) {
-      if (!configured) {
-        StoreSetupCard(onOpenSettings = {
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          showSettings = true
-        })
-      } else if (submittedQuery != null) {
-          val results = searchResults.orEmpty()
-          when {
-            searching -> StoreLoadingRow("正在搜索…")
-            searchError != null -> StoreErrorCard(searchError ?: "", onRetry = { submitSearch() })
-            results.isEmpty() -> StoreHintCard("没有找到相关书籍", "换个关键词试试，支持书名和作者。")
-            else -> {
-              Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom
-              ) {
-                Text(
-                  "搜索结果",
-                  style = MaterialTheme.typography.titleLarge,
-                  color = palette.label,
-                  modifier = Modifier.weight(1f)
-                )
-                Text(
-                  "${results.size} 本",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = palette.secondaryLabel
-                )
-              }
-              Spacer(Modifier.height(10.dp))
-              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                results.forEach { item ->
-                  StoreSearchRow(
-                    item = item,
-                    client = repo.storeClient,
-                    onClick = {
-                      openDetail(
-                        StoreDetailTarget(
-                          bookId = item.bookId,
-                          title = item.title,
-                          author = item.author,
-                          coverUrl = item.coverUrl
-                        )
-                      )
-                    }
-                  )
-                }
-              }
-            }
-          }
-        } else {
+        if (configured && submittedQuery == null) {
+          Spacer(Modifier.height(16.dp))
           Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
           ) {
             Column(Modifier.weight(1f)) {
-              Text(
-                "番茄${if (channel == 1) "男频" else "女频"}${if (listType == 2) "阅读榜" else "新书榜"}",
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.label
-              )
+              AnimatedContent(
+                targetState = rankTitle,
+                transitionSpec = {
+                  if (!motion) {
+                    fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                  } else {
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                  }
+                },
+                label = "storeRankTitle"
+              ) { title ->
+                Text(
+                  title,
+                  style = MaterialTheme.typography.titleLarge,
+                  color = palette.label
+                )
+              }
               Text(
                 "榜单前 10 · 点击查看详情并下载",
                 style = MaterialTheme.typography.bodySmall,
@@ -501,62 +661,15 @@ fun StoreScreen(
               rankReload += 1
             }
           }
-          Spacer(Modifier.height(10.dp))
-          when {
-            rankLoading && rankItems.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              for (rank in 1..10) {
-                StoreRankRow(
-                  entry = RankEntry(rank, "placeholder-$rank", null),
-                  client = repo.storeClient,
-                  loadingMore = true,
-                  onClick = {}
-                )
-              }
-            }
-            rankError != null && rankItems.isEmpty() -> StoreErrorCard(
-              rankError ?: "",
-              onRetry = { rankReload += 1 }
-            )
-            rankItems.isEmpty() -> StoreHintCard("暂无榜单数据", "点击刷新重试。")
-            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              rankItems.forEach { entry ->
-                StoreRankRow(
-                  entry = entry,
-                  client = repo.storeClient,
-                  loadingMore = rankLoading,
-                  onClick = {
-                    val detail = entry.detail
-                    openDetail(
-                      StoreDetailTarget(
-                        bookId = entry.bookId,
-                        title = detail?.title.orEmpty(),
-                        author = detail?.author.orEmpty(),
-                        coverUrl = detail?.coverUrl.orEmpty(),
-                        initialDetail = detail
-                      )
-                    )
-                  }
-                )
-              }
-            }
-          }
-        }
-          }
-        }
-        if (configured) {
-          Box(
-            Modifier
-              .align(Alignment.TopCenter)
-              .fillMaxWidth()
-              .height(16.dp)
-              .background(
-                Brush.verticalGradient(
-                  listOf(palette.background, palette.background.copy(alpha = 0f))
-                )
-              )
-          )
         }
       }
+      Box(
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(palette.hairline.copy(alpha = 0.7f))
+      )
     }
 
     val activeDownload = downloadState.phase == StoreDownloadPhase.Starting ||

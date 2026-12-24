@@ -51,6 +51,14 @@ class SyncSettings(context: Context) {
       .putString("reader_font_id", value.trim().ifBlank { FONT_SYSTEM_SERIF })
       .apply()
 
+  var readerTtsRate: Float
+    get() = prefs.getFloat("reader_tts_rate", 1.0f).coerceIn(0.5f, 2.0f)
+    set(value) = prefs.edit().putFloat("reader_tts_rate", value.coerceIn(0.5f, 2.0f)).apply()
+
+  var readerAutoReadSeconds: Int
+    get() = prefs.getInt("reader_auto_read_seconds", 15).coerceIn(5, 60)
+    set(value) = prefs.edit().putInt("reader_auto_read_seconds", value.coerceIn(5, 60)).apply()
+
   var themeMode: String
     get() = prefs.getString("theme_mode", "system") ?: "system"
     set(value) = prefs.edit().putString("theme_mode", value).apply()

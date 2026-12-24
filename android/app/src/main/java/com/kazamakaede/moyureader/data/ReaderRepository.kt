@@ -57,6 +57,7 @@ class ReaderRepository(context: Context) {
   val fanqieRankSource by lazy { FanqieRankSource() }
   val readerFonts by lazy { ReaderFontStore(appContext) }
   val updater by lazy { AppUpdater(appContext) }
+  val listenManager by lazy { ListenPlaybackManager(appContext) }
   val storeDownloadManager by lazy { StoreDownloadManager(this, storeClient) }
   private val parsedCache = ConcurrentHashMap<String, ParsedBook>()
   private val _books = MutableStateFlow<List<BookWithProgress>>(emptyList())

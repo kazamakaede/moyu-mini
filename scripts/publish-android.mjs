@@ -1,8 +1,8 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import COS from 'cos-nodejs-sdk-v5'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -13,19 +13,10 @@ try {
 }
 
 const {
-  COS_SECRET_ID,
-  COS_SECRET_KEY,
-  COS_BUCKET,
-  COS_REGION = 'ap-guangzhou',
-  COS_PREFIX = 'moyu-mini'
+  ANDROID_RELEASE_HOST = 'ubuntu@162.14.110.215',
+  ANDROID_RELEASE_DIR = '/var/www/moyu/android',
+  ANDROID_RELEASE_BASE_URL = 'https://moyu.liaoym.cloud'
 } = process.env
-
-for (const [name, value] of Object.entries({ COS_SECRET_ID, COS_SECRET_KEY, COS_BUCKET })) {
-  if (!value) {
-    console.error(`缺少环境变量 ${name}，请先在项目根目录的 .env 中配置`)
-    process.exit(1)
-  }
-}
 
 const gradlePath = join(root, 'android', 'app', 'build.gradle.kts')
 const gradle = await readFile(gradlePath, 'utf8')
@@ -33,6 +24,10 @@ const versionName = /versionName\s*=\s*"([^"]+)"/.exec(gradle)?.[1]
 const versionCodeRaw = /versionCode\s*=\s*(\d+)/.exec(gradle)?.[1]
 if (!versionName || !versionCodeRaw) {
   console.error('无法从 android/app/build.gradle.kts 读取 versionName / versionCode')
+  process.exit(1)
+}
+if (!/^[0-9A-Za-z._-]+$/.test(versionName)) {
+  console.error(`versionName 含有不支持的字符：${versionName}`)
   process.exit(1)
 }
 const versionCode = Number(versionCodeRaw)
@@ -88,78 +83,82 @@ async function sha256(path) {
 
 const apkSha256 = await sha256(distApk)
 
-const cos = new COS({ SecretId: COS_SECRET_ID, SecretKey: COS_SECRET_KEY })
-const manifestKey = `${COS_PREFIX}/android/latest.json`
-// COS 默认域名拒绝分发 .apk 后缀或 APK Content-Type 的文件，
-// 因此对象名用 .bin、类型用 octet-stream；客户端下载后按 APK 校验并安装。
-const apkObjectName = `MOYU-Reader-${versionName}.bin`
-const apkKey = `${COS_PREFIX}/android/${versionName}/${apkObjectName}`
-const urlFor = (key) => `https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com/${key}`
-const manifestUrl = urlFor(manifestKey)
-const apkUrl = urlFor(apkKey)
+const baseUrl = ANDROID_RELEASE_BASE_URL.replace(/\/+$/, '')
+const remoteDir = ANDROID_RELEASE_DIR.replace(/\/+$/, '')
+const remoteVersionDir = `${remoteDir}/${versionName}`
+const remoteApkPath = `${remoteVersionDir}/${apkName}`
+const remoteApkTmpPath = `${remoteVersionDir}/.${apkName}.tmp`
+const remoteManifestPath = `${remoteDir}/latest.json`
+const remoteManifestTmpPath = `${remoteDir}/.latest.json.tmp`
+const manifestUrl = `${baseUrl}/android/latest.json`
+const apkUrl = `${baseUrl}/android/${versionName}/${apkName}`
 
-try {
-  const response = await fetch(manifestUrl, { cache: 'no-store' })
-  if (response.ok) {
-    const existing = await response.json().catch(() => null)
-    const existingCode = Number(existing?.versionCode)
-    if (Number.isFinite(existingCode) && existingCode >= versionCode) {
-      console.error(
-        `COS 上已有 versionCode ${existingCode}（v${existing?.versionName ?? '?'}），` +
-          `本地是 versionCode ${versionCode}（v${versionName}）`
-      )
-      console.error('请先提升 android/app/build.gradle.kts 的 versionCode（并同步 versionName）再发布。')
-      process.exit(1)
-    }
-  } else if (response.status !== 404) {
-    throw new Error(`HTTP ${response.status}`)
+function remoteQuote(value) {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+const sshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
+function ssh(command, options = {}) {
+  return execFileSync('ssh', [...sshOptions, ANDROID_RELEASE_HOST, command], {
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'inherit'],
+    ...options
+  })
+}
+function sshUpload(command, data) {
+  execFileSync('ssh', [...sshOptions, ANDROID_RELEASE_HOST, command], {
+    input: data,
+    stdio: ['pipe', 'inherit', 'inherit']
+  })
+}
+
+async function fetchExistingVersion(url) {
+  let response
+  try {
+    response = await fetch(url, { cache: 'no-store' })
+  } catch {
+    return null
   }
-} catch (error) {
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const json = await response.json().catch(() => null)
+  const code = Number(json?.versionCode)
+  return Number.isFinite(code) ? { code, versionName: json?.versionName } : null
+}
+
+const existing = await fetchExistingVersion(manifestUrl).catch((error) => {
   console.error(`读取线上更新清单失败：${error?.message || error}`)
   process.exit(1)
-}
-
-function putBuffer(key, body, contentType, cacheControl) {
-  return new Promise((resolvePut, reject) => {
-    cos.putObject(
-      {
-        Bucket: COS_BUCKET,
-        Region: COS_REGION,
-        Key: key,
-        Body: body,
-        ContentType: contentType,
-        CacheControl: cacheControl
-      },
-      (error, data) => {
-        if (error) reject(error)
-        else resolvePut(data)
-      }
-    )
-  })
-}
-
-function head(key) {
-  return new Promise((resolveHead, reject) => {
-    cos.headObject({ Bucket: COS_BUCKET, Region: COS_REGION, Key: key }, (error, data) => {
-      if (error) reject(error)
-      else resolveHead(data)
-    })
-  })
+})
+if (existing && existing.code >= versionCode) {
+  console.error(
+    `线上已有 versionCode ${existing.code}（v${existing.versionName ?? '?'}），` +
+      `本地是 versionCode ${versionCode}（v${versionName}）`
+  )
+  console.error('请先提升 android/app/build.gradle.kts 的 versionCode（并同步 versionName）再发布。')
+  process.exit(1)
 }
 
 console.log(`MOYU-Reader v${versionName} (versionCode ${versionCode})`)
 console.log(`  ${apkName.padEnd(24)} ${sizeLabel.padStart(8)}  ${apkSha256}`)
 console.log(`  更新日志: ${notes.length} 条`)
 
-console.log(`上传 APK 到 cos://${COS_BUCKET}/${apkKey}`)
-await putBuffer(
-  apkKey,
-  await readFile(distApk),
-  'application/octet-stream',
-  'public, max-age=31536000, immutable'
-)
-const apkHead = await head(apkKey)
-console.log(`  APK 上传完成  HTTP ${apkHead.statusCode}`)
+console.log(`上传 APK 到 ${ANDROID_RELEASE_HOST}:${remoteApkPath}`)
+ssh(`mkdir -p ${remoteQuote(remoteVersionDir)}`)
+sshUpload(`cat > ${remoteQuote(remoteApkTmpPath)}`, await readFile(distApk))
+ssh(`mv -f ${remoteQuote(remoteApkTmpPath)} ${remoteQuote(remoteApkPath)} && chmod 644 ${remoteQuote(remoteApkPath)}`)
+
+const remoteSha = ssh(`sha256sum ${remoteQuote(remoteApkPath)}`).trim().split(/\s+/)[0]
+if (remoteSha !== apkSha256) {
+  console.error(`服务器 APK 校验失败：期望 ${apkSha256}，实际 ${remoteSha}`)
+  process.exit(1)
+}
+const apkResponse = await fetch(apkUrl, { method: 'HEAD', cache: 'no-store' })
+if (!apkResponse.ok) {
+  console.error(`APK 直链不可访问：${apkUrl}（HTTP ${apkResponse.status}）`)
+  process.exit(1)
+}
+console.log(`  APK 上传完成  HTTP ${apkResponse.status}`)
 
 const manifest = {
   versionCode,
@@ -169,14 +168,35 @@ const manifest = {
   sha256: apkSha256,
   notes
 }
-await putBuffer(
-  manifestKey,
-  `${JSON.stringify(manifest, null, 2)}\n`,
-  'application/json; charset=utf-8',
-  'no-cache'
+const manifestText = `${JSON.stringify(manifest, null, 2)}\n`
+sshUpload(`cat > ${remoteQuote(remoteManifestTmpPath)}`, manifestText)
+ssh(`mv -f ${remoteQuote(remoteManifestTmpPath)} ${remoteQuote(remoteManifestPath)} && chmod 644 ${remoteQuote(remoteManifestPath)}`)
+
+const manifestResponse = await fetch(manifestUrl, { cache: 'no-store' })
+const published = manifestResponse.ok ? await manifestResponse.json().catch(() => null) : null
+if (!published || published.versionCode !== versionCode || published.sha256 !== apkSha256) {
+  console.error(`更新清单校验失败：${manifestUrl}`)
+  process.exit(1)
+}
+console.log(`  更新清单上传完成  HTTP ${manifestResponse.status}`)
+
+const remoteLatestApkPath = `${remoteDir}/MOYU-Reader.apk`
+const remoteLatestApkTmpPath = `${remoteDir}/.MOYU-Reader.apk.tmp`
+ssh(
+  `cp ${remoteQuote(remoteApkPath)} ${remoteQuote(remoteLatestApkTmpPath)} && ` +
+    `mv -f ${remoteQuote(remoteLatestApkTmpPath)} ${remoteQuote(remoteLatestApkPath)} && ` +
+    `chmod 644 ${remoteQuote(remoteLatestApkPath)}`
 )
-const manifestHead = await head(manifestKey)
-console.log(`  更新清单上传完成  HTTP ${manifestHead.statusCode}`)
+const latestApkResponse = await fetch(`${baseUrl}/android/MOYU-Reader.apk`, {
+  method: 'HEAD',
+  cache: 'no-store'
+})
+if (!latestApkResponse.ok) {
+  console.error(`固定下载链接不可访问：${baseUrl}/android/MOYU-Reader.apk（HTTP ${latestApkResponse.status}）`)
+  process.exit(1)
+}
+console.log(`  固定下载链接已更新  HTTP ${latestApkResponse.status}`)
+
 console.log('更新清单：')
 console.log(`  ${manifestUrl}`)
 console.log('APK 地址：')

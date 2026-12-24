@@ -1,5 +1,37 @@
 const nav = document.querySelector('.nav')
 
+async function syncAndroidDownload() {
+  try {
+    const response = await fetch('https://moyu.liaoym.cloud/android/latest.json', { cache: 'no-store' })
+    if (!response.ok) return
+    const data = await response.json()
+    if (!data?.url || !data?.versionName) return
+    if (!String(data.url).startsWith('https://moyu.liaoym.cloud/android/')) return
+    const link = document.querySelector('[data-download="android"]')
+    if (link) {
+      link.href = data.url
+      link.setAttribute('download', `MOYU-Reader-${data.versionName}.apk`)
+    }
+    if (Number.isFinite(data.size)) {
+      const size = document.querySelector('[data-size="android"]')
+      if (size) {
+        const mb = data.size / 1024 / 1024
+        size.textContent = `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`
+      }
+    }
+    if (typeof data.sha256 === 'string' && data.sha256) {
+      const sha = document.querySelector('[data-sha="android"]')
+      if (sha) sha.textContent = data.sha256
+      const copy = document.querySelector('[data-copy-sha="android"]')
+      if (copy) copy.setAttribute('data-copy', data.sha256)
+    }
+  } catch {
+    // 保留静态兜底链接
+  }
+}
+
+syncAndroidDownload()
+
 function syncNav() {
   nav?.classList.toggle('scrolled', window.scrollY > 8)
 }

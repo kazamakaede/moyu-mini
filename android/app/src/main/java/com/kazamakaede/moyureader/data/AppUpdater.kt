@@ -33,8 +33,7 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-const val APP_UPDATE_MANIFEST_URL =
-  "https://moyu-mini-1456579384.cos.ap-guangzhou.myqcloud.com/moyu-mini/android/latest.json"
+const val APP_UPDATE_MANIFEST_URL = "https://moyu.liaoym.cloud/android/latest.json"
 
 private val UpdateSha256Regex = Regex("^[0-9a-f]{64}$")
 
