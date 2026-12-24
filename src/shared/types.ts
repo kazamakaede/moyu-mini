@@ -127,6 +127,7 @@ export interface ReaderApi {
   setTypography(fontSize: number, lineHeight: number): Promise<void>
   setImmersive(immersive: boolean): Promise<void>
   onDataChanged(callback: () => void): () => void
+  onProgressChanged(callback: (bookId: string, progress: ReaderProgress) => void): () => void
   onImmersiveChanged(callback: (immersive: boolean) => void): () => void
 }
 

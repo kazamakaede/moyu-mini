@@ -13,6 +13,7 @@ const MAX_ENTRIES = 5000
 const MAX_TOTAL_CHARS = 60 * 1024 * 1024
 const MAX_ITEM_CHARS = 8 * 1024 * 1024
 const MAX_CHAPTERS = 2000
+const nonStoryTitles = new Set(['简介', '内容简介', '作品简介', '目录', '版权', '版权信息', '封面'])
 
 const ALLOWED_TAGS = [
   'p',
@@ -65,14 +66,35 @@ export async function parseEpub(
 
   const manifest = new Map<string, string>()
   const manifestOrder: string[] = []
+  const skipPaths = new Set<string>()
+  const manifestPath = (href: string): string =>
+    normalizePath(baseDir + decodeURIComponent(href.split('#')[0]))
   for (const tag of opf.match(/<item\b[^>]*>/gi) ?? []) {
     const id = attr(tag, 'id')
     const href = attr(tag, 'href')
     const media = attr(tag, 'media-type')
     if (!id || !href) continue
+    if (attr(tag, 'properties').toLowerCase().split(/\s+/).includes('nav')) {
+      skipPaths.add(manifestPath(href))
+    }
     if (media && !/xhtml|html|xml/i.test(media)) continue
     manifest.set(id, href)
     manifestOrder.push(id)
+  }
+  for (const tag of opf.match(/<reference\b[^>]*>/gi) ?? []) {
+    const type = attr(tag, 'type').toLowerCase()
+    const href = attr(tag, 'href')
+    if (!href) continue
+    const title = attr(tag, 'title').replace(/\s+/g, '')
+    if (
+      type === 'toc' ||
+      type === 'cover' ||
+      type === 'copyright' ||
+      type === 'title-page' ||
+      nonStoryTitles.has(title)
+    ) {
+      skipPaths.add(manifestPath(href))
+    }
   }
 
   const spine: string[] = []
@@ -89,15 +111,20 @@ export async function parseEpub(
     opf.match(/<dc:creator[^>]*>([\s\S]*?)<\/dc:creator>/i)?.[1]?.trim() || ''
   )
 
+  const isAuxiliaryChapter = (title: string): boolean =>
+    nonStoryTitles.has(title.replace(/\s+/g, ''))
+
   const chapters: ReaderChapter[] = []
   for (const id of order) {
     if (chapters.length >= MAX_CHAPTERS) break
     const href = manifest.get(id)
     if (!href) continue
-    const path = normalizePath(baseDir + decodeURIComponent(href.split('#')[0]))
+    const path = manifestPath(href)
+    if (skipPaths.has(path)) continue
     const xhtml = await readText(path)
     const chapter = toChapter(xhtml, chapters.length + 1)
-    if (chapter) chapters.push(chapter)
+    if (!chapter || isAuxiliaryChapter(chapter.title)) continue
+    chapters.push(chapter)
   }
 
   if (chapters.length === 0) {
@@ -108,9 +135,11 @@ export async function parseEpub(
       .sort((a, b) => a.localeCompare(b, 'en'))
     for (const name of names) {
       if (chapters.length >= MAX_CHAPTERS) break
+      if (skipPaths.has(normalizePath(name))) continue
       const xhtml = await readText(name)
       const chapter = toChapter(xhtml, chapters.length + 1)
-      if (chapter) chapters.push(chapter)
+      if (!chapter || isAuxiliaryChapter(chapter.title)) continue
+      chapters.push(chapter)
     }
   }
 

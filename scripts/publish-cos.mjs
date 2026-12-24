@@ -225,7 +225,7 @@ for (const artifact of artifacts) {
   html = applySiteArtifact(html, artifact.id, urlFor(artifact), artifact.sizeLabel, artifact.sha256)
 }
 if (androidArtifact) {
-  const androidUrl = `https://moyu.liaoym.cloud/android/${androidArtifact.version}/${androidArtifact.name}`
+  const androidUrl = 'https://moyu.liaoym.cloud/android/MOYU-Reader.apk'
   html = applySiteArtifact(
     html,
     androidArtifact.id,
@@ -240,9 +240,7 @@ console.log(`site/index.html 已更新到 v${version}`)
 console.log('下载地址：')
 for (const artifact of artifacts) console.log(`  ${urlFor(artifact)}`)
 if (androidArtifact) {
-  console.log(
-    `  https://moyu.liaoym.cloud/android/${androidArtifact.version}/${androidArtifact.name}`
-  )
+  console.log('  https://moyu.liaoym.cloud/android/MOYU-Reader.apk')
 } else {
   console.warn('  [Android] 未找到 Android APK，请先构建并放到 android/dist/')
 }

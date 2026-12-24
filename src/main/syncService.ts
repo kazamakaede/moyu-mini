@@ -41,7 +41,10 @@ export class SyncService {
   private running: Promise<SyncActionResult> | null = null
   private started = false
 
-  constructor(private readonly onChange: () => void) {}
+  constructor(
+    private readonly onChange: () => void,
+    private readonly onRemoteProgress: (bookId: string, record: ReadingProgressRecord) => void = () => {}
+  ) {}
 
   getState(): SyncState {
     const config = getConfig()
@@ -186,6 +189,7 @@ export class SyncService {
       const payload = (await pullResponse.json()) as PullPayload
       const incomingRecords = Array.isArray(payload.records) ? payload.records : []
       const nextProgress = { ...getConfig().readerBookProgress }
+      const appliedRecords: ReadingProgressRecord[] = []
       let applied = 0
       for (const raw of incomingRecords) {
         const remote = parseRemoteRecord(raw)
@@ -193,6 +197,7 @@ export class SyncService {
         const local = nextProgress[remote.bookId]
         if (!local || isRemoteNewer(remote, local)) {
           nextProgress[remote.bookId] = remote
+          appliedRecords.push(remote)
           applied += 1
         }
       }
@@ -204,6 +209,9 @@ export class SyncService {
         readerBookProgress: nextProgress,
         lastSyncRevision: Math.max(getConfig().lastSyncRevision, revision)
       })
+      for (const record of appliedRecords) {
+        this.onRemoteProgress(record.bookId, record)
+      }
       await this.flushPending()
       updateConfig({ syncLastSyncAt: Date.now() })
       const pendingCount = getConfig().syncPendingBookIds.length
@@ -260,6 +268,7 @@ export class SyncService {
                 [bookId]: remote
               }
             })
+            this.onRemoteProgress(bookId, remote)
           }
         }
       } catch (error) {

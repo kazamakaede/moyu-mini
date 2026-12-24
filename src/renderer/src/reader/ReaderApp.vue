@@ -27,6 +27,8 @@ const contentEl = ref<HTMLElement | null>(null)
 
 let saveTimer: number | null = null
 let restoring = false
+let ignoreScrollSaveUntil = 0
+let pendingRemoteProgress: { bookId: string; progress: ReaderProgress } | null = null
 
 const currentChapter = computed(() => chapters.value[chapterIndex.value] ?? null)
 const progressPercent = computed(() => {
@@ -47,6 +49,7 @@ function progressPayload(): ReaderProgress {
 
 function scheduleSave(): void {
   if (restoring || !bookId.value) return
+  if (Date.now() < ignoreScrollSaveUntil) return
   if (saveTimer) window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     saveTimer = null
@@ -62,19 +65,45 @@ function onScroll(): void {
   scheduleSave()
 }
 
+function alignProgress(progress: ReaderProgress | null): ReaderProgress | null {
+  if (!progress) return progress
+  const title = progress.chapterTitle?.trim()
+  if (!title) return progress
+  const last = Math.max(0, chapters.value.length - 1)
+  const current = Math.min(Math.max(0, progress.chapter), last)
+  if ((chapters.value[current]?.title ?? '').trim() === title) return progress
+  const matched = chapters.value.findIndex((chapter) => (chapter.title ?? '').trim() === title)
+  return matched >= 0 ? { ...progress, chapter: matched } : progress
+}
+
 async function applyProgress(progress: ReaderProgress | null): Promise<void> {
   restoring = true
+  if (saveTimer) {
+    window.clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  const target = alignProgress(progress)
   const last = Math.max(0, chapters.value.length - 1)
-  chapterIndex.value = Math.min(Math.max(0, progress?.chapter ?? 0), last)
+  chapterIndex.value = Math.min(Math.max(0, target?.chapter ?? 0), last)
   await nextTick()
   const el = contentEl.value
   if (el) {
     const max = el.scrollHeight - el.clientHeight
-    const ratio = Math.min(1, Math.max(0, progress?.ratio ?? 0))
+    const ratio = Math.min(1, Math.max(0, target?.ratio ?? 0))
     el.scrollTop = Math.max(0, Math.round(ratio * max))
     scrollRatio.value = max > 0 ? el.scrollTop / max : 0
   }
+  ignoreScrollSaveUntil = Date.now() + 200
   restoring = false
+}
+
+function applyRemoteProgress(incomingBookId: string, progress: ReaderProgress): void {
+  if (!bookId.value || incomingBookId !== bookId.value) return
+  if (status.value !== 'ready') {
+    pendingRemoteProgress = { bookId: incomingBookId, progress }
+    return
+  }
+  void applyProgress(progress)
 }
 
 function goChapter(index: number): void {
@@ -167,8 +196,12 @@ async function applyData(data: ReaderData | null): Promise<void> {
   const state = await window.readerApi.getState(data.bookId, data.path)
   fontSize.value = state.fontSize
   lineHeight.value = state.lineHeight
+  const remote = pendingRemoteProgress
+  pendingRemoteProgress = null
   status.value = 'ready'
-  await applyProgress(state.progress)
+  await applyProgress(
+    remote && remote.bookId === data.bookId ? remote.progress : state.progress
+  )
 }
 
 async function load(): Promise<void> {
@@ -182,6 +215,7 @@ async function load(): Promise<void> {
 
 let unsubscribeData: (() => void) | null = null
 let unsubscribeImmersive: (() => void) | null = null
+let unsubscribeProgress: (() => void) | null = null
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
@@ -191,6 +225,9 @@ onMounted(async () => {
   unsubscribeImmersive = window.readerApi.onImmersiveChanged((value) => {
     immersive.value = value
   })
+  unsubscribeProgress = window.readerApi.onProgressChanged((incomingBookId, progress) => {
+    applyRemoteProgress(incomingBookId, progress)
+  })
   await load()
 })
 
@@ -198,6 +235,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   unsubscribeData?.()
   unsubscribeImmersive?.()
+  unsubscribeProgress?.()
   if (saveTimer) window.clearTimeout(saveTimer)
   if (bookId.value) {
     void window.readerApi.saveProgress(bookId.value, progressPayload())

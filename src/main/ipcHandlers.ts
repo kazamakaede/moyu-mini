@@ -75,7 +75,11 @@ export function registerIpc(deps: IpcDeps): void {
     tabs.close(Number(id))
   })
   ipcMain.handle(IPC.activateTab, (_event, id: unknown) => {
-    tabs.activate(Number(id))
+    const tabId = Number(id)
+    tabs.activate(tabId)
+    if (tabs.isReaderTab(tabId) && deps.syncService.getSyncCode()) {
+      void deps.syncService.syncNow()
+    }
   })
   ipcMain.on(IPC.tabRegisterView, (event, tabId: unknown, webContentsId: unknown) => {
     const win = controller.getWindow()
