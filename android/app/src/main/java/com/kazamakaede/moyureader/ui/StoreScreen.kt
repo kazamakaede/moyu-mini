@@ -414,79 +414,79 @@ fun StoreScreen(
           headerHeightPx
         }
     ) {
-      if (configured && submittedQuery == null) {
-        AnimatedContent(
-          targetState = StoreRankUiState(channel, listType, rankItems, rankLoading, rankError),
-          modifier = Modifier.fillMaxSize(),
-          contentKey = { it.channel to it.listType },
-          transitionSpec = {
-            val sizeTransform = SizeTransform(clip = false)
-            if (!motion) {
-              (fadeIn(tween(120)) togetherWith fadeOut(tween(100))).using(sizeTransform)
-            } else {
-              val dir = rankSlideDirection
-              (slideInHorizontally(tween(260)) { width -> dir * width } togetherWith
-                slideOutHorizontally(tween(260)) { width -> -dir * width }).using(sizeTransform)
-            }
-          },
-          label = "storeRankContent"
-        ) { state ->
-          val tabScrollState = rememberScrollState()
-          LaunchedEffect(tabScrollState) {
-            snapshotFlow { tabScrollState.value }.collect { rankScrollSignal += 1 }
-          }
-          Column(
-            modifier = Modifier
-              .fillMaxSize()
-              .verticalScroll(tabScrollState)
-              .padding(horizontal = 20.dp)
-              .padding(
-                top = headerHeight + 12.dp,
-                bottom = MoyuTabBarBottomPadding + navBottom
-              )
-          ) {
-            when {
-              state.loading && state.items.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (rank in 1..10) {
-                  StoreRankRow(
-                    entry = RankEntry(rank, "placeholder-$rank", null),
-                    client = repo.storeClient,
-                    loadingMore = true,
-                    onClick = {}
-                  )
-                }
+      CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+        if (configured && submittedQuery == null) {
+          AnimatedContent(
+            targetState = StoreRankUiState(channel, listType, rankItems, rankLoading, rankError),
+            modifier = Modifier.fillMaxSize(),
+            contentKey = { it.channel to it.listType },
+            transitionSpec = {
+              val sizeTransform = SizeTransform(clip = false)
+              if (!motion) {
+                (fadeIn(tween(120)) togetherWith fadeOut(tween(100))).using(sizeTransform)
+              } else {
+                val dir = rankSlideDirection
+                (slideInHorizontally(tween(260)) { width -> dir * width } togetherWith
+                  slideOutHorizontally(tween(260)) { width -> -dir * width }).using(sizeTransform)
               }
-              state.error != null && state.items.isEmpty() -> StoreErrorCard(
-                state.error ?: "",
-                onRetry = { rankReload += 1 }
-              )
-              state.items.isEmpty() -> StoreHintCard("暂无榜单数据", "点击刷新重试。")
-              else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.items.forEach { entry ->
-                  StoreRankRow(
-                    entry = entry,
-                    client = repo.storeClient,
-                    loadingMore = state.loading,
-                    onClick = {
-                      val detail = entry.detail
-                      openDetail(
-                        StoreDetailTarget(
-                          bookId = entry.bookId,
-                          title = detail?.title.orEmpty(),
-                          author = detail?.author.orEmpty(),
-                          coverUrl = detail?.coverUrl.orEmpty(),
-                          initialDetail = detail
+            },
+            label = "storeRankContent"
+          ) { state ->
+            val tabScrollState = rememberScrollState()
+            LaunchedEffect(tabScrollState) {
+              snapshotFlow { tabScrollState.value }.collect { rankScrollSignal += 1 }
+            }
+            Column(
+              modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(tabScrollState)
+                .padding(horizontal = 20.dp)
+                .padding(
+                  top = headerHeight + 12.dp,
+                  bottom = MoyuTabBarBottomPadding + navBottom
+                )
+            ) {
+              when {
+                state.loading && state.items.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  for (rank in 1..10) {
+                    StoreRankRow(
+                      entry = RankEntry(rank, "placeholder-$rank", null),
+                      client = repo.storeClient,
+                      loadingMore = true,
+                      onClick = {}
+                    )
+                  }
+                }
+                state.error != null && state.items.isEmpty() -> StoreErrorCard(
+                  state.error ?: "",
+                  onRetry = { rankReload += 1 }
+                )
+                state.items.isEmpty() -> StoreHintCard("暂无榜单数据", "点击刷新重试。")
+                else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  state.items.forEach { entry ->
+                    StoreRankRow(
+                      entry = entry,
+                      client = repo.storeClient,
+                      loadingMore = state.loading,
+                      onClick = {
+                        val detail = entry.detail
+                        openDetail(
+                          StoreDetailTarget(
+                            bookId = entry.bookId,
+                            title = detail?.title.orEmpty(),
+                            author = detail?.author.orEmpty(),
+                            coverUrl = detail?.coverUrl.orEmpty(),
+                            initialDetail = detail
+                          )
                         )
-                      )
-                    }
-                  )
+                      }
+                    )
+                  }
                 }
               }
             }
           }
-        }
-      } else {
-        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+        } else {
           Column(
             modifier = Modifier
               .fillMaxSize()
