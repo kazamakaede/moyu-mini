@@ -161,6 +161,9 @@ private val LineHeightValues = listOf(1.4f, 1.6f, 1.8f, 2.0f)
 private val ReaderThemeModes = listOf("light", "dark", "system")
 private val ReaderThemeLabels = listOf("浅色", "深色", "系统")
 
+// 部分系统宋体的 kern 会让标点压进前一个字，阅读正文关闭字距调整
+private const val ReaderFontFeatureSettings = "'kern' 0"
+
 private val ReaderPageLineHeightStyle = LineHeightStyle(
   alignment = LineHeightStyle.Alignment.Center,
   trim = LineHeightStyle.Trim.None
@@ -180,6 +183,7 @@ private fun readerTitleStyle(fontFamily: FontFamily): TextStyle = TextStyle(
   fontSize = 27.sp,
   lineHeight = 34.sp,
   letterSpacing = (-0.3).sp,
+  fontFeatureSettings = ReaderFontFeatureSettings,
   lineHeightStyle = ReaderPageLineHeightStyle
 )
 
@@ -192,6 +196,7 @@ private fun readerBodyStyle(
   fontSize = fontSize.sp,
   lineHeight = (fontSize * lineHeightMult).sp,
   letterSpacing = 0.1.sp,
+  fontFeatureSettings = ReaderFontFeatureSettings,
   lineHeightStyle = ReaderPageLineHeightStyle
 )
 
